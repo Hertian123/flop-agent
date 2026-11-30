@@ -9,7 +9,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "repository": { "type": "git", "url": "https://github.com/kriptolia/flop-agent" },
-  "files": ["kfa.mjs", "lib.mjs", "miners.json", "README.md", "REHBER.md"],
+  "files": ["kfa.mjs", "lib.mjs", "miners.json", "README.md", "REHBER.md", "GUIDE.md"],
   "license": "MIT",
   "dependencies": {
     "@flop-labs/sdk": "0.14.0",

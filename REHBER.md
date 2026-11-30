@@ -1,7 +1,7 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.6
+Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.6 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 

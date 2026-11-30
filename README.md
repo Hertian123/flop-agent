@@ -1,6 +1,6 @@
 # Kriptolia FLOP Agent (kfa)
 
-**📘 Adım adım Türkçe rehber: [Ücretsiz FLOP Testnet Kasma – Agent Full Rehber](REHBER.md)**
+**📘 Adım adım rehber: [Ücretsiz FLOP Testnet Kasma – Agent Full Rehber](REHBER.md) (Türkçe) · [Free FLOP Testnet Farming – Full Agent Guide](GUIDE.md) (English)**
 
 [Türkçe](#türkçe) · [English](#english)
 
@@ -78,6 +78,8 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 - Kod açık: `kfa.mjs` (komutlar ve ağ), `lib.mjs` (saf mantık), `test/` (simüle edilmiş uçtan uca testler: `npm test`).
 
 ## English
+
+**Step-by-step guide: [GUIDE.md](GUIDE.md)** (wallet file, install, first claim, first session, daily routine).
 
 A small command-line tool that buys verified inference on FLOP Testnet from your own wallet. It does the agent job (spending by paying miners) automatically and safely:
 
