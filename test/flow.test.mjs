@@ -609,3 +609,39 @@ test("claim: a rate-limited faucet (429 page) keeps the request for later and pr
   assert.equal(w.calls.filter((c) => c[0] === "claim").length, 1, "no retry into a rate limit");
   assert.notEqual(journalOf().faucet, null, "the nonce is kept");
 });
+
+test("typos and stray words stop with a plain explanation; amounts accept a comma", async () => {
+  const w = world();
+  const typo = await run(w, ["spend", "--keystore", keystore, "--yes", "--budgte", "5"]);
+  assert.equal(typo.code, 2);
+  assert.match(typo.out, /Anlaşılmayan seçenek: --budgte\. Yazımı kontrol et/);
+  const stray = await run(w, ["spend", "--keystore", keystore, "--yes", "--prompt", "merhaba", "dünya"]);
+  assert.equal(stray.code, 2);
+  assert.match(stray.out, /Komutta anlaşılmayan kelime var: dünya/);
+  const bad = await run(w, ["miners", "--no-github", "--max-per-session", "3FLOP"]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /Hata: --max-per-session için bir FLOP tutarı yaz, ör\. 3 ya da 0\.9 \(yazılan: "3FLOP"\)/);
+  const comma = await run(w, ["miners", "--no-github", "—max-per-session", "1,0"]);
+  assert.equal(comma.code, 0, comma.out);
+  assert.match(comma.out, /pc2-flop\.a8journey\.com +qwen\/qwen3-8b .* ödeme 0\.9000 FLOP/);
+  assert.equal(w.calls.some((c) => c[0] === "session"), false);
+});
+
+test("a wrong wallet path or the identity backup stops with a plain explanation", async () => {
+  const w = world();
+  const dir = mkdtempSync(join(tmpdir(), "kfa-wallet-"));
+  const missing = await run(w, ["status", "--keystore", join(dir, "flop-wallet-XXXX.json")]);
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /Hata: Cüzdan dosyası bulunamadı: .*flop-wallet-XXXX\.json\. Komuttaki/);
+  const backup = join(dir, "technocore-identity-test.json");
+  writeFileSync(backup, JSON.stringify({ v: 1, did: "did:key:z6MkTest", ciphertext: "00" }));
+  const wrong = await run(w, ["status", "--keystore", backup]);
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.out, /Hata: Bu dosya bir FLOP cüzdan dosyası değil: .*technocore-identity-test\.json/);
+  const notes = join(dir, "notes.txt");
+  writeFileSync(notes, "not json");
+  const en = await run(w, ["status", "--keystore", notes, "--lang", "en"]);
+  assert.equal(en.code, 1);
+  assert.match(en.out, /error: This is not a FLOP wallet file: .*notes\.txt/);
+  assert.equal(w.calls.length, 0, "nothing is contacted");
+});

@@ -17,10 +17,10 @@ import * as sdk from "@flop-labs/sdk";
 import {
   TESTNET_GENESIS, PROMPTS, parseFlop, formatFlop, maxBig, minBig, parseArgs, positiveInt, extractMinerPairs,
   summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText,
-  parseMinimumEscrow,
+  parseMinimumEscrow, unknownOptions,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.6";
+export const VERSION = "0.1.7";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -133,8 +133,14 @@ async function confirm(question) {
 }
 
 async function loadWallet(keystorePath, t) {
-  const json = JSON.parse(readFileSync(keystorePath, "utf8"));
-  const pair = new Keyring({ ss58Format: 42 }).addFromJson(json);
+  let pair;
+  try {
+    pair = new Keyring({ ss58Format: 42 }).addFromJson(JSON.parse(readFileSync(keystorePath, "utf8")));
+  } catch (error) {
+    if (["ENOENT", "EISDIR", "ENOTDIR"].includes(error?.code)) throw new Error(t("walletMissing", { path: keystorePath }));
+    if (error?.code === undefined) throw new Error(t("walletNotKeystore", { path: keystorePath })); // not JSON, or JSON that is not a keystore
+    throw error;
+  }
   const password = process.env.FLOP_KEY_PASSWORD ?? await askHidden(t("passwordPrompt"));
   try {
     pair.unlock(password);
@@ -752,14 +758,28 @@ async function claimGrant(pair, journal, t) {
 
 // ---------- commands ----------
 
-function settings(opts) {
+function settings(opts, t) {
+  const amount = (name, fallback) => {
+    try {
+      return parseFlop(opts[name] ?? fallback, `--${name}`);
+    } catch {
+      throw new Error(t("badAmount", { name: `--${name}`, value: String(opts[name]) }));
+    }
+  };
+  const whole = (name, fallback) => {
+    try {
+      return positiveInt(opts[name], name, fallback);
+    } catch {
+      throw new Error(t("badInt", { name: `--${name}`, value: String(opts[name]) }));
+    }
+  };
   return {
-    budget: parseFlop(opts.budget ?? "0.2", "--budget"),
-    perSession: parseFlop(opts["per-session"] ?? "0.05", "--per-session"),
-    maxPerSession: parseFlop(opts["max-per-session"] ?? "0.5", "--max-per-session"),
-    sessions: positiveInt(opts.sessions, "sessions", 10),
-    maxTokens: positiveInt(opts["max-tokens"], "max-tokens", 128),
-    pauseSeconds: opts.pause === undefined ? 10 : positiveInt(opts.pause, "pause", 10),
+    budget: amount("budget", "0.2"),
+    perSession: amount("per-session", "0.05"),
+    maxPerSession: amount("max-per-session", "0.5"),
+    sessions: whole("sessions", 10),
+    maxTokens: whole("max-tokens", 128),
+    pauseSeconds: whole("pause", 10),
     model: typeof opts.model === "string" ? opts.model : undefined,
     allowUnproven: opts["allow-unproven"] === true,
   };
@@ -776,7 +796,7 @@ function actionText(t, plan) {
 }
 
 async function cmdMiners(opts, t) {
-  const s = settings(opts);
+  const s = settings(opts, t);
   log(t("connecting", { rpc: opts.rpc }));
   const api = await connectReadOnly(opts.rpc);
   try {
@@ -872,7 +892,7 @@ async function runSession(client, journal, entry, chosen, prompt, maxTokens, t) 
 }
 
 async function cmdSpend(opts, t, lang) {
-  const s = settings(opts);
+  const s = settings(opts, t);
   const prompts = typeof opts.prompt === "string" ? [opts.prompt] : PROMPTS[lang] ?? PROMPTS.tr;
   process.once("SIGINT", () => { log(); log(t("interrupted")); process.exit(130); });
   await withWallet(opts, t, async (client, pair, journal) => {
@@ -1032,9 +1052,18 @@ async function cmdSpend(opts, t, lang) {
 // ---------- main ----------
 
 export async function main(argv) {
-  const { command, opts } = parseArgs(argv);
+  const { command, opts, rest } = parseArgs(argv);
   const lang = opts.lang === "en" ? "en" : "tr";
   const t = makeT(lang);
+  const unknown = unknownOptions(opts);
+  if (unknown.length > 0) {
+    log(t("badOption", { names: unknown.join(", ") }));
+    return 2;
+  }
+  if (rest.length > 0) {
+    log(t("badExtra", { words: rest.join(" ") }));
+    return 2;
+  }
   opts.rpc = typeof opts.rpc === "string" ? opts.rpc : RPC_DEFAULT;
   try {
     await cryptoWaitReady();
@@ -1054,7 +1083,7 @@ export async function main(argv) {
     }
     return 0;
   } catch (error) {
-    console.error(`error: ${error?.message ?? error}`);
+    console.error(`${t("errorPrefix")}${error?.message ?? error}`);
     return 1;
   }
 }

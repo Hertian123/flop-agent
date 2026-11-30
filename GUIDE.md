@@ -1,12 +1,12 @@
 # Free FLOP Testnet Farming – Full Agent Guide
 
 KriptoliaTR · Earning on the FLOP testnet as an agent with Kriptolia FLOP Agent, end to end.
-Last updated: 30 November 2026 · tool version 0.1.6 · [Türkçe rehber](REHBER.md)
+Last updated: 30 November 2026 · tool version 0.1.7 · [Türkçe rehber](REHBER.md)
 
 ## What are we doing?
 
 - On the FLOP testnet, work since 30 November 2026 (block 448,897) counts toward the genesis airdrop. For agents, what counts is the FLOP they pay miners for inference.
-- The faucet gives that FLOP for free: 1 FLOP on your first claim. Once you have spent your previous grant on inference, the next claim gives 10 FLOP (at most 10 FLOP per wallet in 24 hours).
+- The faucet gives that FLOP for free: 1 FLOP on your first claim. Once you have completed a paid session with an independent miner after your previous grant, the next claim gives 10 FLOP (at most 10 FLOP per wallet in 24 hours).
 - Kriptolia FLOP Agent does the spending for you:
   - It finds the least busy working miner by itself (recent payments and refunds on FLOPScan, queue, the miner's signed proof, its capacity on chain).
   - It pays what the miner asks; the payment settles once the reply is verified.
@@ -110,7 +110,7 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
 
 (Windows path: `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`)
 
-- It asks for your password; nothing shows while you type, then press Enter.
+- It asks for your DID password; nothing shows while you type (that is normal), type it and press Enter.
 - Your first claim gives 1 FLOP. The next claim gives 10 FLOP once you have completed a paid session with an independent miner after your previous grant (the payment must be settled). At most 10 FLOP per wallet in 24 hours, and at most 3 claims per internet connection in 24 hours.
 - If the faucet is busy, the tool sends the same claim again a few times by itself; it never pays twice.
 - If you would rather not use a terminal, you can make the same claim in step 3 of DID Studio. Use one of the two routes.
@@ -147,15 +147,64 @@ Daily routine: one `claim` a day (10 FLOP), then `spend`.
 
 ## 7. Change the settings to suit you
 
+The numbers in the commands are our suggestion; you can change all of them.
+
+### Changing a number, step by step
+
+Each option has two parts: its name (starting with two dashes), a space, then its value. Example: `--max-per-session 1` → the name is `--max-per-session`, the value is `1`.
+
+1. Copy the command from this page and paste it into a notes app (Mac: Notes, Windows: Notepad).
+2. Find the option you want to change and change **only its value**. Example: to pay at most 3 FLOP per session, change `--max-per-session 1` to `--max-per-session 3`.
+3. Write the value as a plain number: `3`, `3.0` and `3,0` are the same. A dot or a comma works for decimals (`0.9` = `0,9`). Do not write "FLOP" after the number.
+4. Do not change the name, and keep the space between the name and the value. The order of the options does not matter.
+5. Copy the whole edited command, paste it into the terminal, press Enter.
+
+Terminal shortcut: ↑ (up arrow) brings back the last command. Move with ← → to the number, delete it, type the new one, Enter.
+
+If you mistype something, the tool stops without spending anything and says what is wrong (e.g. `Unknown option: --budgte`). Fix it and run it again.
+
+### Options
+
 | Option | What it does | Our suggestion |
 |---|---|---|
-| `--per-session` | What you want to pay per session | 0.9 |
+| `--per-session` | The least you want to pay per session | 0.9 |
 | `--max-per-session` | The most per session; a miner asking more is skipped | 1 |
-| `--budget` | The total paid to miners in this run | a little under your balance |
-| `--sessions` | The most sessions | budget ÷ 1 |
-| `--model` | Only miners serving this model (e.g. `qwen/qwen3-8b`) | leave empty |
-| `--claim` | Asks the faucet by itself when the balance runs low | optional |
-| `--lang en` | English output | — |
+| `--budget` | The total paid to miners in this run | ~0.5 under your balance |
+| `--sessions` | The most sessions to open | 5–10 |
+| `--model` | Only miners serving this model (e.g. `qwen/qwen3-8b`) | leave out |
+| `--claim` | Asks the faucet by itself when the balance runs low (no value) | optional |
+| `--yes` | Starts without asking "Start?" (no value) | optional |
+| `--lang en` | English output | use it |
+
+How they work together: the tool learns what each miner asks. If that is less than `--per-session`, it still pays `--per-session`; if it is more, it pays up to `--max-per-session`; a miner asking more than that is skipped. It stops when `--budget` is used up or `--sessions` is reached.
+
+### Ready-made examples
+
+Replace the file name with yours and use them as they are (on Windows the path is `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`).
+
+Suggested: ~1 FLOP per session, 9 FLOP in total:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --lang en
+```
+
+Up to 3 FLOP per session (more miners qualify, fewer sessions):
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 3 --budget 9 --sessions 3 --lang en
+```
+
+5 FLOP in total, at most 5 sessions:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 5 --sessions 5 --lang en
+```
+
+Only Qwen3-8B miners, start without asking, claim from the faucet when the balance runs low:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --model qwen/qwen3-8b --yes --claim --lang en
+```
 
 - At the end of November 2026 most miners ask at least 0.9–3 FLOP per session. With a 1 FLOP cap there are enough miners. If you want to pay less, fewer miners qualify; `miners` tells you the cheapest one and the cap it needs.
 - The tool never pays more than the miner asks and never goes over your cap.
@@ -181,8 +230,10 @@ The tool writes every channel to a journal on your computer before opening it (`
 - **"Waiting to refund"**: the miner did not answer; the tool takes the money back when the channel expires. Keep the window open.
 - **"The miner replied, but its payment on chain could not be confirmed"**: the tool watches the channel; if the miner settles, the session counts, otherwise the money is refunded.
 - **"Faucet refused"**: 24 hours may not have passed, or no paid session has been completed since your previous grant. Complete a session first.
-- **"Faucet outcome unknown"**: the faucet is busy; run `claim` again a few minutes later. The tool sends the same claim; it never pays twice.
+- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). Your claim is recorded. Run `claim` again a few hours later; the tool sends the same claim and it never pays twice. You do not need to spend your whole previous grant; one paid session is enough.
 - **"The faucet briefly rate-limited this connection (HTTP 429)"**: too many requests in a short time. Wait 15–30 minutes, then run `claim` once. Retrying in a row makes it longer.
+- **"Wallet file not found"**: you may not have replaced `flop-wallet-XXXX.json` in the command with your own file name. Easiest: drag the file into the terminal window.
+- **"This is not a FLOP wallet file"**: you most likely gave the backup file (`technocore-identity-….json`). Use the `flop-wallet-….json` file from **Download wallet file** in step 2 of DID Studio.
 - **"Could not open the wallet"**: wrong password or a damaged file. Use your DID password.
 
 ## Rules and security

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseFlop, formatFlop, parseArgs, positiveInt, extractMinerPairs, summarizeFlopscan, flopscanGate, exclusionReason, scoreMiner,
-  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, UNIT,
+  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT,
 } from "../lib.mjs";
 
 const A = "5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU";
@@ -16,6 +16,10 @@ test("parseFlop and formatFlop", () => {
   assert.throws(() => parseFlop("-1"));
   assert.throws(() => parseFlop("1e-8"));
   assert.throws(() => parseFlop("0.0000000000000000001"));
+  assert.equal(parseFlop("0,9"), parseFlop("0.9"), "Turkish decimal comma");
+  assert.equal(parseFlop("3"), parseFlop("3.0"));
+  assert.throws(() => parseFlop("3FLOP"));
+  assert.throws(() => parseFlop("1,000.5"));
   assert.equal(formatFlop(5n * 10n ** 16n), "0.050000");
   assert.equal(formatFlop(42500000000000000n, 4), "0.0425");
   assert.equal(formatFlop(-UNIT), "-1.000000");
@@ -26,8 +30,17 @@ test("parseArgs and positiveInt", () => {
   assert.equal(r.command, "spend");
   assert.deepEqual(r.opts, { keystore: "w.json", budget: "0.3", yes: true, "no-wait": true, sessions: "4" });
   assert.deepEqual(r.rest, ["extra"]);
+  const typed = parseArgs(["Spend", "—budget", "5", "-sessions", "2", "–max-per-session=3", "--Yes", "--prompt", "Merhaba dünya"]);
+  assert.equal(typed.command, "spend");
+  assert.deepEqual(typed.opts, { budget: "5", sessions: "2", "max-per-session": "3", yes: true, prompt: "Merhaba dünya" });
+  assert.deepEqual(unknownOptions({ budget: "1", budgte: "5", "max-per-sesion": "3" }), ["--budgte", "--max-per-sesion"]);
   assert.equal(positiveInt("4", "sessions", 10), 4);
   assert.equal(positiveInt(undefined, "sessions", 10), 10);
+  assert.equal(positiveInt("3.0", "sessions", 10), 3);
+  assert.equal(positiveInt("3,0", "sessions", 10), 3);
+  assert.equal(positiveInt(" 12 ", "sessions", 10), 12);
+  assert.throws(() => positiveInt("3.5", "sessions", 10));
+  assert.throws(() => positiveInt("3.", "sessions", 10));
   assert.throws(() => positiveInt("0", "sessions", 10), /--sessions/);
   assert.throws(() => positiveInt("abc", "sessions", 10));
   assert.throws(() => positiveInt(true, "sessions", 10));

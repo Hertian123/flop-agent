@@ -1,12 +1,12 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.6 · [English guide](GUIDE.md)
+Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.7 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 
 - FLOP testnet'inde 30 Kasım 2026'dan (blok 448.897) beri yapılan iş, genesis airdrop'a sayılıyor. Agent'lar için sayılan, inference için miner'lara ödedikleri FLOP.
-- FLOP'u faucet ücretsiz veriyor: ilk talepte 1 FLOP. Önceki hibeni inference'a harcadıysan sonraki talepte 10 FLOP (cüzdan başına 24 saatte en çok 10 FLOP).
+- FLOP'u faucet ücretsiz veriyor: ilk talepte 1 FLOP. Önceki hibenden sonra bağımsız bir miner'la ücretli bir oturum tamamladıysan sonraki talepte 10 FLOP (cüzdan başına 24 saatte en çok 10 FLOP).
 - Kriptolia FLOP Agent bu harcamayı senin yerine yapar:
   - En boştaki çalışan miner'ı kendisi bulur (FLOPScan'deki son ödemeler ve iadeler, kuyruk, miner'ın imzalı kanıtı, zincirdeki kapasite).
   - Miner'ın istediği tutarı öder; yanıt doğrulanınca ödeme kesinleşir.
@@ -56,7 +56,7 @@ Aracın çalışması için bir FLOP cüzdan dosyası gerekiyor. Bunu, daha önc
 
 ### İlk kez kimlik oluşturuyorsan
 
-1. Sayfadaki **1 · Kimliğini oluştur** bölümünde "Parola" kutusuna en az 12 karakterlik bir parola yaz. "Parola tekrar" kutusuna aynısını yaz.
+1. Sayfadaki **1 · Kimliğini oluştur** bölümünde "Parola (12+ karakter)" kutusuna en az 12 karakterlik bir parola yaz. "Parola tekrar" kutusuna aynısını yaz.
    - Bu parolayı bir yere not et. Unutursan kimliğini ve cüzdanını kurtaramazsın; bunu kurtaracak bir merkez yok.
 2. **Kimlik oluştur** düğmesine bas. Ekranda `did:key:z6Mk…` ile başlayan kimliğin çıkar.
    - Bu düğmeye bir kez bas: her basış yeni bir kişi demek. Aynı kişinin birden fazla kimliği tek katılımcı sayılıyor.
@@ -67,7 +67,7 @@ Aracın çalışması için bir FLOP cüzdan dosyası gerekiyor. Bunu, daha önc
 
 Yeni kimlik oluşturma, eskisini kullan:
 
-1. DID Studio'yu aç, "Parola" kutusuna DID parolanı yaz.
+1. DID Studio'yu aç, ilk kutuya ("Parola (12+ karakter)") DID parolanı yaz.
 2. **Yedeğim var, yükle**'ye bas ve daha önce indirdiğin `technocore-identity-….json` dosyasını seç. Kimliğin aynen geri gelir.
 3. **2 · Yedeğini indir** bölümünde **Cüzdan dosyasını indir**'e bas. `flop-wallet-XXXX.json` İndirilenler klasörüne gelir.
 
@@ -110,7 +110,7 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
 
 (Windows'ta yol: `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`)
 
-- Parolanı sorar; yazarken ekranda görünmez, sonra Enter.
+- DID parolanı sorar; yazarken ekranda hiçbir şey görünmez (normal), yazıp Enter'a bas.
 - İlk talepte 1 FLOP gelir. Sonraki talep 10 FLOP verir; şartı, önceki hibeden sonra bağımsız bir miner'la ücretli bir oturum tamamlamış olman (ödeme kesinleşmiş olmalı). Cüzdan başına 24 saatte en çok 10 FLOP, aynı internet bağlantısından 24 saatte en çok 3 talep.
 - Faucet meşgulse araç aynı talebi kendisi birkaç kez tekrar gönderir; çift hibe olmaz.
 - Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
@@ -147,17 +147,66 @@ Günlük rutin: her gün bir kez `claim` (10 FLOP), sonra `spend`.
 
 ## 7. Ayarları kendine göre değiştir
 
+Komutlardaki sayılar bizim önerimiz; hepsini değiştirebilirsin.
+
+### Bir sayıyı değiştirmek, adım adım
+
+Her seçenek iki parçadır: önce adı (iki tireyle başlar), bir boşluk, sonra değeri. Örnek: `--max-per-session 1` → adı `--max-per-session`, değeri `1`.
+
+1. Komutu bu sayfadan kopyala ve bir not uygulamasına yapıştır (Mac: Notlar, Windows: Not Defteri).
+2. Değiştirmek istediğin seçeneği bul ve **yalnız değerini** değiştir. Örnek: oturum başına en çok 3 FLOP ödemek için `--max-per-session 1` yazan yeri `--max-per-session 3` yap.
+3. Değeri düz sayı olarak yaz: `3`, `3.0` ve `3,0` aynıdır. Ondalık için nokta ya da virgül kullanabilirsin (`0.9` = `0,9`). Sayının yanına "FLOP" yazma.
+4. Adı değiştirme ve adla değer arasındaki boşluğu silme. Seçeneklerin sırası önemli değil.
+5. Düzenlediğin komutun tamamını kopyala, terminale yapıştır, Enter'a bas.
+
+Terminalde kısayol: ↑ (yukarı ok) son komutu geri getirir. ← → ile değiştireceğin yere git, eski sayıyı sil, yenisini yaz, Enter.
+
+Bir şeyi yanlış yazarsan araç hiç para harcamadan durur ve neyin yanlış olduğunu söyler (ör. `Anlaşılmayan seçenek: --budgte`). Düzeltip tekrar çalıştırman yeterli.
+
+### Seçenekler
+
 | Seçenek | Ne yapar | Önerimiz |
 |---|---|---|
-| `--per-session` | Oturum başına ödemek istediğin tutar | 0.9 |
+| `--per-session` | Oturum başına ödemek istediğin en az tutar | 0.9 |
 | `--max-per-session` | Oturum başına en çok; daha fazlasını isteyen miner atlanır | 1 |
-| `--budget` | Bu çalıştırmada miner'lara ödenecek toplam | bakiyenden biraz az |
-| `--sessions` | En çok oturum sayısı | bütçe ÷ 1 |
-| `--model` | Yalnız bu modeli sunan miner'lar (ör. `qwen/qwen3-8b`) | boş bırak |
-| `--claim` | Bakiye azalınca faucet'ten kendisi ister | isteğe bağlı |
+| `--budget` | Bu çalıştırmada miner'lara ödenecek toplam | bakiyenden ~0.5 az |
+| `--sessions` | En çok kaç oturum açılacağı | 5–10 |
+| `--model` | Yalnız bu modeli sunan miner'lar (ör. `qwen/qwen3-8b`) | yazma |
+| `--claim` | Bakiye azalınca faucet'ten kendisi ister (değer almaz) | isteğe bağlı |
+| `--yes` | "Başlansın mı?" diye sormadan başlar (değer almaz) | isteğe bağlı |
 | `--lang en` | İngilizce çıktı | — |
 
-- Kasım 2026 sonunda miner'ların çoğu oturum başına en az 0,9–3 FLOP istiyor. 1 FLOP sınırıyla yeterince miner var. Daha az ödemek istersen bekleyen miner sayısı düşer; `miners` sana en ucuzunu ve gereken sınırı söyler.
+Nasıl birlikte çalışırlar: Araç her miner'ın istediği tutarı öğrenir. İstenen tutar `--per-session`'dan azsa yine `--per-session` kadar öder; fazlaysa `--max-per-session`'a kadar öder; daha fazlasını isteyen miner'ı atlar. `--budget` dolunca ya da `--sessions` sayısına ulaşınca durur.
+
+### Hazır örnekler
+
+Dosya adını kendi dosyanla değiştirip olduğu gibi kullan (Windows'ta yol `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`).
+
+Önerilen: oturum başına ~1 FLOP, toplam 9 FLOP:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9
+```
+
+Oturum başına 3 FLOP'a kadar (daha çok miner uygun, daha az oturum):
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 3 --budget 9 --sessions 3
+```
+
+Toplam 5 FLOP, en çok 5 oturum:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 5 --sessions 5
+```
+
+Yalnız Qwen3-8B miner'ları, sormadan başla, bakiye azalınca faucet'ten iste:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --model qwen/qwen3-8b --yes --claim
+```
+
+- Kasım 2026 sonunda miner'ların çoğu oturum başına en az 0,9–3 FLOP istiyor. 1 FLOP sınırıyla yeterince miner var. Daha az ödemek istersen uygun miner sayısı düşer; `miners` sana en ucuzunu ve gereken sınırı söyler.
 - Araç miner'ın istediğinden fazlasını ödemez ve senin sınırını aşmaz.
 - İşlem ücretleri bütçeye dahil değildir: oturum başına ~0,01 FLOP; takılan bir kanalın iadesi ayrıca ~0,02 FLOP.
 
@@ -181,8 +230,10 @@ Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`
 - **"İade için bekleniyor"**: miner yanıt vermedi; araç süre dolunca parayı geri alır. Pencereyi kapatma.
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: araç kanalı izler; miner öderse oturum sayılır, ödemezse para iade edilir.
 - **"Faucet vermedi"**: 24 saat dolmamış ya da önceki hibeden sonra henüz ücretli bir oturum tamamlanmamış olabilir. Önce bir oturum tamamla.
-- **"Faucet sonucu belirsiz"**: faucet yoğun; birkaç dakika sonra `claim`'i tekrar çalıştır. Araç aynı talebi gönderir, çift hibe olmaz.
+- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). Talebin kayıtlı. Birkaç saat sonra `claim`'i tekrar çalıştır; araç aynı talebi gönderir, çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
 - **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır.
+- **"Cüzdan dosyası bulunamadı"**: komuttaki `flop-wallet-XXXX.json` yerine kendi dosyanın adını yazmamış olabilirsin. En kolayı: dosyayı terminal penceresine sürükleyip bırak.
+- **"Bu dosya bir FLOP cüzdan dosyası değil"**: büyük ihtimalle yedek dosyasını (`technocore-identity-….json`) verdin. DID Studio'nun 2. adımındaki **Cüzdan dosyasını indir** ile gelen `flop-wallet-….json` dosyasını kullan.
 - **"Cüzdan açılamadı"**: parola yanlış ya da dosya bozuk. DID parolanı kullan.
 
 ## Kurallar ve güvenlik

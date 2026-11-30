@@ -4,9 +4,11 @@ export const UNIT = 10n ** 18n;
 export const TESTNET_GENESIS = "0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800";
 const SS58 = /^5[1-9A-HJ-NP-Za-km-z]{47}$/;
 
-/** "0.05" -> 50000000000000000n (18 decimals). Throws on anything else. */
+/** "0.05" (or "0,05") -> 50000000000000000n (18 decimals). Throws on anything else. */
 export function parseFlop(text, label = "amount") {
-  const s = String(text ?? "").trim();
+  let s = String(text ?? "").trim();
+  if (/^\d+,\d+$/.test(s)) s = s.replace(",", "."); // Turkish decimal comma
+
   const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(s);
   if (m === null) throw new Error(`${label}: expected a FLOP amount like 0.05, got "${s}"`);
   const whole = BigInt(m[1]) * UNIT;
@@ -27,32 +29,46 @@ export function formatFlop(base, decimals = 6) {
 export const maxBig = (...xs) => xs.reduce((a, b) => (b > a ? b : a));
 export const minBig = (...xs) => xs.reduce((a, b) => (b < a ? b : a));
 
+/** An option name as typed, with a single hyphen or a dash an editor auto-corrected (— –), as "--name". */
+const normalizeOption = (a) => a.replace(/^[-\u2010-\u2015\u2212]{1,2}(?=[A-Za-z])/, "--");
+
 /** Minimal --key value / --flag parser. Returns { command, opts, rest }. */
 export function parseArgs(argv) {
   const opts = {};
   const rest = [];
   let command;
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+    const a = normalizeOption(argv[i]);
     if (a.startsWith("--")) {
       const eq = a.indexOf("=");
-      if (eq > 2) { opts[a.slice(2, eq)] = a.slice(eq + 1); continue; }
-      const key = a.slice(2);
-      const next = argv[i + 1];
+      if (eq > 2) { opts[a.slice(2, eq).toLowerCase()] = a.slice(eq + 1); continue; }
+      const key = a.slice(2).toLowerCase();
+      const next = argv[i + 1] === undefined ? undefined : normalizeOption(argv[i + 1]);
       if (next === undefined || next.startsWith("--")) opts[key] = true;
-      else { opts[key] = next; i++; }
-    } else if (command === undefined) command = a;
+      else { opts[key] = argv[i + 1]; i++; }
+    } else if (command === undefined) command = a.toLowerCase();
     else rest.push(a);
   }
   return { command, opts, rest };
+}
+
+export const KNOWN_OPTIONS = [
+  "keystore", "budget", "per-session", "max-per-session", "sessions", "model", "prompt", "max-tokens", "claim",
+  "allow-unproven", "no-wait", "no-github", "send", "wait", "yes", "lang", "rpc", "limit", "pause", "help", "version",
+];
+
+/** Option names the tool does not know (usually a typo), each as "--name". */
+export function unknownOptions(opts) {
+  return Object.keys(opts).filter((k) => KNOWN_OPTIONS.includes(k) === false).map((k) => `--${k}`);
 }
 
 /** A positive whole number from an option, or the default. Throws with the option name. */
 export function positiveInt(value, name, fallback) {
   if (value === undefined) return fallback;
   const s = String(value).trim();
-  if (/^[1-9]\d{0,6}$/.test(s) === false) throw new Error(`--${name}: expected a positive whole number, got "${s}"`);
-  return Number(s);
+  const m = /^([1-9]\d{0,6})(?:[.,]0+)?$/.exec(s); // "3", "3.0" and "3,0" are all 3
+  if (m === null) throw new Error(`--${name}: expected a positive whole number, got "${s}"`);
+  return Number(m[1]);
 }
 
 /** Pull (SS58, https endpoint) pairs out of free text such as GitHub comments. */
@@ -329,8 +345,15 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     pendingRow: "  {channel} · {status} · {host} · {at}",
     faucetPending: "Faucet: sonucu belirsiz bir istek var (nonce {nonce}); claim aynı isteği tekrarlar.",
     needKeystore: "--keystore gerekli: DID Studio'dan indirilen flop-wallet-*.json dosyası.",
+    errorPrefix: "Hata: ",
+    badOption: "Anlaşılmayan seçenek: {names}. Yazımı kontrol et; seçenek adı iki tireyle başlar (ör. --max-per-session 3). Tüm seçenekler: node kfa.mjs --help",
+    badExtra: "Komutta anlaşılmayan kelime var: {words}. Her seçenek adı iki tireyle başlar ve tek değer alır (ör. --budget 5); --prompt metnini tırnak içine yaz.",
+    badAmount: "{name} için bir FLOP tutarı yaz, ör. 3 ya da 0.9 (yazılan: \"{value}\").",
+    badInt: "{name} için pozitif bir tam sayı yaz, ör. 5 (yazılan: \"{value}\").",
     passwordPrompt: "Cüzdan (DID) parolası (yazarken görünmez): ",
     badPassword: "Cüzdan açılamadı: parola yanlış ya da dosya bozuk.",
+    walletMissing: "Cüzdan dosyası bulunamadı: {path}. Komuttaki flop-wallet-XXXX.json yerine kendi dosyanın adını yaz. En kolayı: dosyayı terminal penceresine sürükleyip bırak, tam yolu kendisi yazar.",
+    walletNotKeystore: "Bu dosya bir FLOP cüzdan dosyası değil: {path}. DID Studio'nun 2. adımındaki \"Cüzdan dosyasını indir\" ile gelen flop-wallet-….json dosyasını kullan (technocore-identity-….json yedek dosyası değil).",
     action_wait: "bekleniyor (blok {until})",
     action_wait_chain: "zincirde henüz görünmüyor, bekleniyor",
     action_timeout: "iade edilebilir (timeout)",
@@ -456,8 +479,15 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     pendingRow: "  {channel} · {status} · {host} · {at}",
     faucetPending: "Faucet: a request with an unknown outcome exists (nonce {nonce}); claim repeats it.",
     needKeystore: "--keystore is required: the flop-wallet-*.json file from DID Studio.",
+    errorPrefix: "error: ",
+    badOption: "Unknown option: {names}. Check the spelling; option names start with two dashes (e.g. --max-per-session 3). All options: node kfa.mjs --help --lang en",
+    badExtra: "The command has words the tool does not understand: {words}. Each option name starts with two dashes and takes one value (e.g. --budget 5); put the --prompt text in quotes.",
+    badAmount: "Write a FLOP amount for {name}, e.g. 3 or 0.9 (got \"{value}\").",
+    badInt: "Write a positive whole number for {name}, e.g. 5 (got \"{value}\").",
     passwordPrompt: "Wallet (DID) password (hidden): ",
     badPassword: "Could not open the wallet: wrong password or a damaged file.",
+    walletMissing: "Wallet file not found: {path}. Replace flop-wallet-XXXX.json in the command with your own file name. Easiest: drag the file into the terminal window; it writes the full path for you.",
+    walletNotKeystore: "This is not a FLOP wallet file: {path}. Use the flop-wallet-….json file from \"Download wallet file\" in step 2 of DID Studio (not the technocore-identity-….json backup).",
     action_wait: "waiting (block {until})",
     action_wait_chain: "not on chain yet, waiting",
     action_timeout: "refundable (timeout)",
