@@ -54,7 +54,7 @@ export function parseArgs(argv) {
 
 export const KNOWN_OPTIONS = [
   "keystore", "budget", "per-session", "max-per-session", "sessions", "model", "prompt", "max-tokens", "claim",
-  "allow-unproven", "no-wait", "no-github", "send", "wait", "yes", "lang", "rpc", "limit", "pause", "help", "version",
+  "allow-unproven", "no-wait", "no-github", "send", "wait", "yes", "lang", "rpc", "limit", "pause", "help", "version", "all",
 ];
 
 /** Option names the tool does not know (usually a typo), each as "--name". */
@@ -266,7 +266,7 @@ Kullanım: node kfa.mjs <komut> [seçenekler]
 Komutlar:
   miners   Miner'ları kontrol edip sıralar (para harcamaz, cüzdan gerekmez)
   status   Bakiye, kayıt defteri ve bekleyen kanallar
-  claim    Faucet'ten agent hibesi ister (ilk seferde 1 FLOP; harcadıkça 24 saatte en çok 10 FLOP)
+  claim    Faucet'ten agent hibesi ister (ilk seferde 1 FLOP; sonra 24 saatte bir 10 FLOP, arada ücretli bir oturum gerekir)
   spend    En uygun miner'la ödemeli oturumlar açar; takılan kanalı kendisi iade eder
   recover  Bekleyen kanalları kontrol eder; süresi dolanı iade eder
 
@@ -281,6 +281,7 @@ Seçenekler:
   --max-tokens <n>          spend: yanıt uzunluğu (varsayılan 128)
   --claim                   spend: bakiye azalınca faucet'ten iste
   --allow-unproven          FLOPScan verisi olmayan ya da son 2 saatte ödeme almamış miner'ları da dene
+  --all                     elenen miner'ları tek tek göster
   --no-wait                 spend: takılan kanalın iadesini bekleme (sonra recover)
   --send                    recover: iadeyi gönder (yoksa yalnız gösterir)
   --wait                    recover: süre dolana kadar bekleyip iadeyi gönder
@@ -291,7 +292,7 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     connecting: "Ağa bağlanılıyor: {rpc}",
     wallet: "Cüzdan: {address}",
     balance: "Bakiye: {free} FLOP (kullanılabilir)",
-    loadingMiners: "{count} miner kontrol ediliyor (FLOPScan, uç nokta, zincir kapasitesi)...",
+    loadingMiners: "{count} miner kontrol ediliyor (FLOPScan, uç nokta, zincir kapasitesi); 1–2 dakika sürebilir...",
     githubFound: "GitHub'dan {count} miner adresi okundu.",
     githubFail: "GitHub okunamadı ({error}); paketteki liste kullanılıyor.",
     rankHeader: "Uygun miner'lar (en iyi önce):",
@@ -303,6 +304,16 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     minutesAgo: "{n} dk önce",
     skippedHeader: "Elenenler:",
     skippedRow: "  {host}: {reason}",
+    skippedSummary: "Elenen {n} miner: {parts}. Tek tek görmek için komutun sonuna --all ekle.",
+    group_cap: "oturum sınırının üstünde",
+    group_budget: "bütçe ya da bakiye yetmiyor",
+    group_record: "son 2 saatte ödeme yok ya da çok iade",
+    group_busy: "dolu ya da müsait değil",
+    group_not_ready: "hazır değil",
+    group_unreachable: "ulaşılamıyor",
+    group_no_data: "FLOPScan verisi yok",
+    group_model: "başka model",
+    group_other: "diğer",
     noMiner: "Şu an ödeme yapılabilecek uygun miner yok.",
     noMinerRetry: "Uygun miner yok; {sec} sn sonra tekrar bakılacak...",
     plan: "Plan: miner'lara en çok {budget} FLOP, oturum başı {per}–{max} FLOP (miner'ın istediği kadar), en çok {sessions} oturum (ücretler ayrı). Başlansın mı? (e/h) ",
@@ -400,7 +411,7 @@ Usage: node kfa.mjs <command> [options]
 Commands:
   miners   Check and rank miners (spends nothing, no wallet needed)
   status   Balance, journal and pending channels
-  claim    Ask the faucet for the agent grant (1 FLOP first; then up to 10 FLOP per 24 h as you spend)
+  claim    Ask the faucet for the agent grant (1 FLOP first; then 10 FLOP every 24 hours, with a paid session in between)
   spend    Open paid sessions with the best miner; refunds a stuck channel by itself
   recover  Check pending channels; refund the expired ones
 
@@ -415,6 +426,7 @@ Options:
   --max-tokens <n>          spend: reply length (default 128)
   --claim                   spend: ask the faucet when the balance runs low
   --allow-unproven          also try miners with no FLOPScan data or no paid session in the last 2 hours
+  --all                     show every skipped miner
   --no-wait                 spend: do not wait to refund a stuck channel (run recover later)
   --send                    recover: submit (otherwise only shows)
   --wait                    recover: wait until refundable, then submit
@@ -425,7 +437,7 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     connecting: "Connecting: {rpc}",
     wallet: "Wallet: {address}",
     balance: "Balance: {free} FLOP (available)",
-    loadingMiners: "Checking {count} miners (FLOPScan, endpoint, chain capacity)...",
+    loadingMiners: "Checking {count} miners (FLOPScan, endpoint, chain capacity); this can take 1–2 minutes...",
     githubFound: "Read {count} miner endpoints from GitHub.",
     githubFail: "GitHub could not be read ({error}); using the bundled list.",
     rankHeader: "Usable miners (best first):",
@@ -437,6 +449,16 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     minutesAgo: "{n} min ago",
     skippedHeader: "Skipped:",
     skippedRow: "  {host}: {reason}",
+    skippedSummary: "{n} miners skipped: {parts}. To see each one, add --all to the command.",
+    group_cap: "above the per-session cap",
+    group_budget: "over the budget or balance",
+    group_record: "no payment or many refunds in the last 2 hours",
+    group_busy: "full or unavailable",
+    group_not_ready: "not ready",
+    group_unreachable: "unreachable",
+    group_no_data: "no FLOPScan data",
+    group_model: "another model",
+    group_other: "other",
     noMiner: "No suitable miner to pay right now.",
     noMinerRetry: "No suitable miner; checking again in {sec} s...",
     plan: "Plan: at most {budget} FLOP to miners, {per}–{max} FLOP per session (what the miner asks), at most {sessions} sessions (fees extra). Start? (y/n) ",
@@ -542,4 +564,26 @@ export function reasonText(t, reason) {
   const detail = i === -1 ? "" : reason.slice(i + 1);
   const text = t(`reason_${code}`, { detail });
   return text === `reason_${code}` ? reason : text;
+}
+
+const REASON_GROUPS = {
+  escrow_above_cap: "cap",
+  over_budget: "budget", low_balance: "budget",
+  no_recent_paid: "record", mostly_refunded: "record",
+  fully_reserved: "busy", too_many_reservations: "busy", no_capacity: "busy", no_cap: "busy", unavailable: "busy",
+  not_ready: "not_ready",
+  timeout: "unreachable", unreachable: "unreachable", proof_http: "unreachable", proof_too_large: "unreachable", bad_proof: "unreachable",
+  no_flopscan: "no_data",
+  other_model: "model", no_model: "model",
+};
+const GROUP_ORDER = ["cap", "budget", "record", "busy", "not_ready", "unreachable", "no_data", "model", "other"];
+
+/** Skipped miners counted by kind of reason, most common first: [[group, count], ...]. */
+export function summarizeSkipped(skipped) {
+  const counts = new Map();
+  for (const c of skipped) {
+    const group = REASON_GROUPS[String(c.reason).split(":")[0]] ?? "other";
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
 }

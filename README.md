@@ -13,7 +13,7 @@ FLOP Testnet'te kendi cüzdanınla doğrulanmış inference satın alan küçük
 - **Resmi `@flop-labs/sdk` ile öder.** Doğrudan kanal (force-open) açılır, yanıt doğrulanınca ödeme kesinleşir.
 - **Takılırsa parayı kendisi geri alır.** Her kanal gönderilmeden önce kayıt defterine yazılır. Oturum takılırsa süre dolunca iade gönderilir (`timeout` / `expireForceOpen`); itiraz süresindeki ödeme kesinleştirilir (`finalize`).
 - **Sınırlarla çalışır.** Bütçe, oturum başı ödeme ve oturum sayısı sınırı; üst üste 3 hatada durur, hata veren miner'ı aynı çalıştırmada bir daha seçmez.
-- **Faucet hibesini ister.** İlk seferde 1 FLOP; harcadıkça 24 saatte en çok 10 FLOP.
+- **Faucet hibesini ister.** İlk seferde 1 FLOP; sonra 24 saatte bir 10 FLOP (arada ücretli bir oturum gerekir).
 
 ### Gerekenler
 
@@ -23,7 +23,7 @@ FLOP Testnet'te kendi cüzdanınla doğrulanmış inference satın alan küçük
 
 ### Kurulum
 
-GitHub'da "Code" → "Download ZIP" ile indir, aç, klasörde:
+GitHub'da "Code" → "Download ZIP" ile indir, aç ve `kfa.mjs` dosyasının olduğu klasörde çalıştır (Windows'ta "Tümünü ayıkla" klasörü iç içe açar, `flop-agent-main\flop-agent-main`; o klasörün adres çubuğuna `cmd` yazıp Enter'a basınca Komut İstemi orada açılır):
 
 ```
 npm install
@@ -43,7 +43,7 @@ node kfa.mjs spend   --keystore ~/Downloads/flop-wallet-XXXX.json --budget 0.2
 node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 ```
 
-- `miners` para harcamaz ve cüzdan istemez; hangi miner'ın neden seçildiğini ya da elendiğini gösterir.
+- `miners` para harcamaz ve cüzdan istemez; uygun miner'ları sıralar, elenenleri nedenlerine göre sayar (tek tek görmek için `--all`). 1–2 dakika sürer.
 - Parola sorulduğunda yazılır, ekranda görünmez. Cüzdan dosyası yalnız senin bilgisayarında açılır.
 - Tüm seçenekler: `node kfa.mjs --help` · İngilizce çıktı: `--lang en`
 
@@ -65,11 +65,11 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 
 ### Sorun giderme
 
-- **"Şu an ödeme yapılabilecek uygun miner yok"**: birkaç dakika sonra tekrar dene; nedenleri `node kfa.mjs miners` gösterir. FLOPScan verisi olmayan ya da son 2 saatte ödeme almamış miner'ları da denemek için `--allow-unproven` (önerilmez).
+- **"Şu an ödeme yapılabilecek uygun miner yok"**: birkaç dakika sonra tekrar dene; nedenleri `node kfa.mjs miners --all` gösterir. FLOPScan verisi olmayan ya da son 2 saatte ödeme almamış miner'ları da denemek için `--allow-unproven` (önerilmez).
 - **"FLOPScan şu an yanıt vermiyor"**: explorer geçici olarak çökmüş; araç veri olmadan ödeme yapmaz. Birkaç dakika sonra tekrar dene.
 - **"Ağ blokları geç kesinleştiriyor"**: zincir yavaş; araç kendisi bekler.
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: ödemeyi zincire miner gönderir; araç kanalı izler. Miner süre dolmadan öderse oturum tamam sayılır, ödemezse para süre sonunda iade edilir.
-- **Oturum takıldı**: araç iadeyi kendisi bekler (en çok ~20 dk) ve gönderir. Pencereyi kapattıysan sonra `recover --wait` çalıştır.
+- **Oturum takıldı**: araç iadeyi kendisi bekler (~20–25 dk) ve gönderir. Pencereyi kapattıysan sonra `recover --wait` çalıştır.
 - **Ağ koptu**: kayıt defteri her şeyi tutar; `status` bekleyen kanalları, `recover` yapılacak işlemi gösterir.
 
 ### Güvenlik ve şeffaflık
@@ -88,7 +88,7 @@ A small command-line tool that buys verified inference on FLOP Testnet from your
 - **Pays with the official `@flop-labs/sdk`.** A direct channel (force-open) is opened and the payment settles once the reply is verified.
 - **Gets your money back when a session gets stuck.** Every channel is journaled before it is submitted. A stuck channel is refunded as soon as the chain allows it (`timeout` / `expireForceOpen`); a payment in its challenge window is finalized (`finalize`).
 - **Works within limits.** Budget, payment per session and session count; it stops after 3 failures in a row and does not pick a failed miner again in the same run.
-- **Asks the faucet for the agent grant.** 1 FLOP on the first claim; up to 10 FLOP per 24 hours as you spend.
+- **Asks the faucet for the agent grant.** 1 FLOP on the first claim; then 10 FLOP every 24 hours (with a paid session in between).
 
 ### Requirements
 
@@ -98,7 +98,7 @@ A small command-line tool that buys verified inference on FLOP Testnet from your
 
 ### Install
 
-On GitHub use "Code" → "Download ZIP", unzip it and run in that folder:
+On GitHub use "Code" → "Download ZIP", unzip it and run this in the folder that holds `kfa.mjs` (on Windows, "Extract All" nests it: `flop-agent-main\flop-agent-main`; type `cmd` in that folder's address bar and press Enter to open Command Prompt there):
 
 ```
 npm install
@@ -118,7 +118,7 @@ node kfa.mjs spend   --keystore ~/Downloads/flop-wallet-XXXX.json --budget 0.2 -
 node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang en
 ```
 
-- `miners` spends nothing and needs no wallet; it shows why each miner was picked or skipped.
+- `miners` spends nothing and needs no wallet; it ranks the usable miners and counts the skipped ones by reason (`--all` lists each one). It takes 1–2 minutes.
 - The password prompt hides what you type. The wallet file is opened only on your computer.
 - All options: `node kfa.mjs --help --lang en`
 
@@ -140,11 +140,11 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 ### Troubleshooting
 
-- **"No suitable miner to pay right now"**: try again in a few minutes; `node kfa.mjs miners` shows the reasons. `--allow-unproven` also tries miners with no FLOPScan data or no paid session in the last 2 hours (not recommended).
+- **"No suitable miner to pay right now"**: try again in a few minutes; `node kfa.mjs miners --all` shows the reasons. `--allow-unproven` also tries miners with no FLOPScan data or no paid session in the last 2 hours (not recommended).
 - **"FLOPScan is not answering"**: the explorer is briefly down; the tool does not pay without data. Try again in a few minutes.
 - **"The network is finalizing blocks late"**: the chain is slow; the tool waits by itself.
 - **"The miner replied, but its payment on chain could not be confirmed"**: the miner submits the payment; the tool watches the channel. If the miner settles before the deadline the session counts, otherwise the money is refunded at the deadline.
-- **A session got stuck**: the tool waits (up to ~20 min) and submits the refund itself. If you closed the window, run `recover --wait` later.
+- **A session got stuck**: the tool waits (~20–25 min) and submits the refund itself. If you closed the window, run `recover --wait` later.
 - **The network dropped**: the journal keeps everything; `status` lists pending channels, `recover` shows what can be done.
 
 ### Security and transparency
@@ -154,6 +154,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 ## Sürüm notları / Release notes
 
+- **0.1.8** — `miners` artık kısa: uygun miner'lar ve elenenlerin nedene göre sayısı (tek tek liste `--all` ile); kontrolün 1–2 dakika sürdüğü yazılıyor. Rehber: 10 FLOP'luk talep ilk hibeden 24 saat sonra (1. gün 1 FLOP ile bir oturum); iade ~20–25 dakika; Windows'ta iç içe açılan klasör ve adres çubuğundan Komut İstemi. / `miners` is short now: the usable miners and the skipped ones counted by reason (each one with `--all`); it says the check takes 1–2 minutes. Guide: the 10 FLOP claim comes 24 hours after the first grant (day 1: 1 FLOP, one session); refunds take ~20–25 minutes; the nested folder on Windows and Command Prompt from the address bar.
 - **0.1.7** — Ondalıkta virgül de olur (`0,9`); tek tire ya da metin düzenleyicinin çevirdiği uzun tire (—) iki tire sayılır; yanlış yazılmış seçenek ya da fazladan kelime varsa araç para harcamadan durup nedenini söyler; tutar hataları Türkçe; tam sayılarda `3.0` da olur; yanlış cüzdan yolu ya da kimlik yedeği verilirse ne yapılacağı yazılır. MIT lisans dosyası. / A decimal comma works too (`0,9`); a single hyphen or an editor's long dash (—) counts as two dashes; a mistyped option or a stray word stops the tool before it spends anything, with the reason; amount errors in the chosen language; whole numbers accept `3.0` too; a wrong wallet path or the identity backup file gets a plain explanation. MIT license file.
 - **0.1.6** — Faucet tekrarları yavaşladı (20 sn arayla en çok 4 deneme); 429 (çok sık istek) gelince durur, talebi saklar ve 15–30 dakika beklemeyi söyler; HTML hata sayfası yazdırılmaz. / Faucet repeats are slower (20 s apart, at most 4); on 429 (too many requests) it stops, keeps the request and asks to wait 15–30 minutes; HTML error pages are not printed.
 - **0.1.5** — Faucet "meşgul" (503) dediğinde aynı isteği kendisi tekrar gönderir. / When the faucet answers busy (503) it sends the same request again.

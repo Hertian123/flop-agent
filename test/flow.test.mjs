@@ -306,12 +306,18 @@ test("miners: ranks usable miners and says why the others are skipped", async ()
   assert.ok(first !== -1 && second === first + 1, out);
   assert.match(lines[first], /qwen\/qwen3-8b +PAID\(2sa\) 3 +iade 0 +son ödeme 5 dk önce +kuyruk 1 +ödeme 0\.0500 FLOP/);
   assert.match(lines[second], /ödeme 0\.1020 FLOP/, "SECOND's force-open floor is 0.1 FLOP, escrow +2%");
-  assert.match(out, /edge-15\.f\.tensormesh\.app: son 2 saatte hiç ödeme almamış/);
-  assert.match(out, /miner\.oblikhan\.dev: uç nokta başka hesaba ait/);
-  assert.match(out, /pc1-flop\.a8journey\.com: son 2 saatte ödeme\/iade 2\/3/);
-  assert.match(out, /m2\.138-201-203-184\.sslip\.io: ulaşılamıyor/);
-  assert.match(out, /pc2-flop\.a8journey\.com: en az 0\.9000 FLOP gerekiyor \(oturum sınırının üstünde\)/);
+  assert.match(out, /^Elenen \d+ miner: .*son 2 saatte ödeme yok ya da çok iade.*\. Tek tek görmek için komutun sonuna --all ekle\.$/m);
+  assert.match(out, /Elenen \d+ miner: .*oturum sınırının üstünde/);
+  assert.match(out, /Elenen \d+ miner: .*ulaşılamıyor/);
+  assert.doesNotMatch(out, /edge-15\.f\.tensormesh\.app:/, "one line per skipped miner only with --all");
   assert.doesNotMatch(out, /FLOPScan şu an yanıt vermiyor/);
+  const all = (await run(w, ["miners", "--no-github", "--all"])).out;
+  assert.match(all, /Elenenler:/);
+  assert.match(all, /edge-15\.f\.tensormesh\.app: son 2 saatte hiç ödeme almamış/);
+  assert.match(all, /miner\.oblikhan\.dev: uç nokta başka hesaba ait/);
+  assert.match(all, /pc1-flop\.a8journey\.com: son 2 saatte ödeme\/iade 2\/3/);
+  assert.match(all, /m2\.138-201-203-184\.sslip\.io: ulaşılamıyor/);
+  assert.match(all, /pc2-flop\.a8journey\.com: en az 0\.9000 FLOP gerekiyor \(oturum sınırının üstünde\)/);
 });
 
 test("spend: pays the best miner until the budget is used, journals without secrets", async () => {
@@ -484,7 +490,9 @@ test("English output", async () => {
   const { out } = await run(w, ["miners", "--no-github", "--lang", "en"]);
   assert.match(out, /Usable miners \(best first\):/);
   assert.match(out, /1\. miner08\.95-216-35-23\.sslip\.io +qwen\/qwen3-8b +paid\(2h\) 3 +refunded 0/);
-  assert.match(out, /endpoint belongs to another account/);
+  assert.match(out, /\d+ miners skipped: .*above the per-session cap.*\. To see each one, add --all to the command\./);
+  const all = (await run(w, ["miners", "--no-github", "--lang", "en", "--all"])).out;
+  assert.match(all, /endpoint belongs to another account/);
 });
 
 test("FLOPScan down: without its data nobody is paid", async () => {
@@ -492,7 +500,7 @@ test("FLOPScan down: without its data nobody is paid", async () => {
   const { out } = await run(w, ["spend", "--keystore", keystore, "--yes", "--no-github", "--sessions", "1"]);
   assert.match(out, /FLOPScan şu an yanıt vermiyor; son 30 dakikanın önbelleği kullanılıyor/);
   assert.match(out, /Şu an ödeme yapılabilecek uygun miner yok\./);
-  assert.match(out, /miner08\.95-216-35-23\.sslip\.io: FLOPScan verisi alınamadı/);
+  assert.match(out, /Elenen \d+ miner: .*FLOPScan verisi yok/);
   assert.equal(w.calls.some((c) => c[0] === "session"), false);
 });
 
@@ -507,7 +515,7 @@ test("FLOPScan down: a record cached in the last 30 minutes still counts", async
   const paid = await run(w, ["spend", "--keystore", keystore, "--yes", "--no-github", "--sessions", "1"]);
   assert.match(paid.out, /\[1\] Tamam ✓/);
   w.clock.ms += 31 * 60e3;
-  const stale = await run(w, ["miners", "--no-github"]);
+  const stale = await run(w, ["miners", "--no-github", "--all"]);
   assert.doesNotMatch(stale.out, /Uygun miner'lar/);
   assert.match(stale.out, /miner08\.95-216-35-23\.sslip\.io: FLOPScan verisi alınamadı/);
 });
@@ -558,7 +566,7 @@ test("spend: a miner's 402 refusal is learned and respected next time", async ()
   assert.match(first.out, /Oturum olmadı: https:\/\/miner08\.95-216-35-23\.sslip\.io\/session\/open → 402/);
   assert.match(first.out, /Bu miner oturum başına en az 0\.9000 FLOP istiyor; araç bunu 24 saat hatırlayacak\./);
   assert.match(first.out, /Kanal kapalı; kilitli para kalmadı\./);
-  const after = await run(w, ["miners", "--no-github"]);
+  const after = await run(w, ["miners", "--no-github", "--all"]);
   assert.match(after.out, /miner08\.95-216-35-23\.sslip\.io: en az 0\.9000 FLOP gerekiyor/);
   w.clock.ms += 25 * 3600e3;
   const forgotten = await run(w, ["miners", "--no-github"]);

@@ -16,11 +16,11 @@ import { hexToU8a, u8aToHex } from "@polkadot/util";
 import * as sdk from "@flop-labs/sdk";
 import {
   TESTNET_GENESIS, PROMPTS, parseFlop, formatFlop, maxBig, minBig, parseArgs, positiveInt, extractMinerPairs,
-  summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText,
+  summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, summarizeSkipped,
   parseMinimumEscrow, unknownOptions,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.7";
+export const VERSION = "0.1.8";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -479,7 +479,7 @@ function printCheapestHint(ranking, t, cap) {
   if (best !== null) log(t("cheapestHint", { cap: formatFlop(cap, 4), host: best.host, need: formatFlop(best.need, 4) }));
 }
 
-function printRanking(ranking, t, limit = 10) {
+function printRanking(ranking, t, limit = 10, all = false) {
   if (ranking.ok.length > 0) {
     log(t("rankHeader"));
     ranking.ok.slice(0, limit).forEach((c, i) => {
@@ -491,10 +491,14 @@ function printRanking(ranking, t, limit = 10) {
       }));
     });
   }
-  if (ranking.skipped.length > 0) {
+  if (ranking.skipped.length === 0) return;
+  if (all) {
     log(t("skippedHeader"));
     for (const c of ranking.skipped) log(t("skippedRow", { host: hostOf(c.endpoint), reason: reasonText(t, c.reason) }));
+    return;
   }
+  const parts = summarizeSkipped(ranking.skipped).map(([group, n]) => `${n} ${t(`group_${group}`)}`).join(", ");
+  log(t("skippedSummary", { n: ranking.skipped.length, parts }));
 }
 
 // ---------- channels: inspect, refund, finalize ----------
@@ -806,7 +810,7 @@ async function cmdMiners(opts, t) {
       ...s, remaining: s.maxPerSession, available: s.maxPerSession, promptChars: 80, catalog: await loadCatalog(),
     });
     if (ranking.flopscanDown) log(t("flopscanDown"));
-    printRanking(ranking, t, positiveInt(opts.limit, "limit", 10));
+    printRanking(ranking, t, positiveInt(opts.limit, "limit", 10), opts.all === true);
     if (ranking.ok.length === 0) printCheapestHint(ranking, t, s.maxPerSession);
   } finally {
     await api.disconnect();
@@ -955,7 +959,7 @@ async function cmdSpend(opts, t, lang) {
       if (chosen === undefined) {
         idleRounds++;
         if (idleRounds > 2) {
-          printRanking(ranking, t);
+          printRanking(ranking, t, 10, opts.all === true);
           log(t("noMiner"));
           printCheapestHint(ranking, t, s.maxPerSession);
           break;

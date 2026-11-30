@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseFlop, formatFlop, parseArgs, positiveInt, extractMinerPairs, summarizeFlopscan, flopscanGate, exclusionReason, scoreMiner,
-  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT,
+  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT, summarizeSkipped,
 } from "../lib.mjs";
 
 const A = "5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU";
@@ -208,4 +208,11 @@ test("messages: both languages, placeholders, reasons", () => {
   assert.equal(tr("state_Open"), "açık");
   assert.match(tr("plan", { budget: "2.0000", per: "0.9000", max: "1.0000", sessions: 2 }), /oturum başı 0\.9000–1\.0000 FLOP \(miner'ın istediği kadar\)/);
   assert.match(tr("usage", { version: "0.1.0" }), /Kriptolia FLOP Agent 0\.1\.0/);
+});
+
+test("summarizeSkipped groups reasons, most common first", () => {
+  const skipped = ["escrow_above_cap:3.5", "escrow_above_cap:1.2", "not_ready", "timeout", "proof_http:502", "unreachable",
+    "mostly_refunded:1/1", "blacklisted", "no_flopscan"].map((reason) => ({ reason }));
+  assert.deepEqual(summarizeSkipped(skipped), [["unreachable", 3], ["cap", 2], ["record", 1], ["not_ready", 1], ["no_data", 1], ["other", 1]]);
+  assert.deepEqual(summarizeSkipped([]), []);
 });
