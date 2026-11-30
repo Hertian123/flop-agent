@@ -1,0 +1,196 @@
+# Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
+
+KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
+Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.6
+
+## Ne yapıyoruz?
+
+- FLOP testnet'inde 30 Kasım 2026'dan (blok 448.897) beri yapılan iş, genesis airdrop'a sayılıyor. Agent'lar için sayılan, inference için miner'lara ödedikleri FLOP.
+- FLOP'u faucet ücretsiz veriyor: ilk talepte 1 FLOP. Önceki hibeni inference'a harcadıysan sonraki talepte 10 FLOP (cüzdan başına 24 saatte en çok 10 FLOP).
+- Kriptolia FLOP Agent bu harcamayı senin yerine yapar:
+  - En boştaki çalışan miner'ı kendisi bulur (FLOPScan'deki son ödemeler ve iadeler, kuyruk, miner'ın imzalı kanıtı, zincirdeki kapasite).
+  - Miner'ın istediği tutarı öder; yanıt doğrulanınca ödeme kesinleşir.
+  - Oturum takılırsa süresi dolunca parayı kendisi geri alır.
+  - Anahtarın ve parolan bilgisayarından çıkmaz.
+- Gerçek para yok: harcanan test FLOP'u. Yapacağın tek şey bilgisayarında birkaç komut çalıştırmak.
+
+## Hızlı başlangıç
+
+Cüzdan dosyan yoksa önce 1. adımı yap: [DID Studio](https://kriptolia.github.io/technocore-did-studio/) ile 2 dakika. Node.js kurulu değilse 0. adıma bak.
+
+Mac (Terminal):
+
+```
+cd ~/Downloads/flop-agent-main
+npm install
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1
+```
+
+Windows (Komut İstemi):
+
+```
+cd %USERPROFILE%\Downloads\flop-agent-main
+npm install
+node kfa.mjs claim --keystore %USERPROFILE%\Downloads\flop-wallet-XXXX.json
+node kfa.mjs spend --keystore %USERPROFILE%\Downloads\flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1
+```
+
+`flop-wallet-XXXX.json` yerine kendi dosyanın adını yaz. Ayrıntılar aşağıda.
+
+## 0. Gerekenler (10 dakika)
+
+1. Mac, Windows ya da Linux bir bilgisayar.
+2. Node.js 20 veya üstü: [nodejs.org](https://nodejs.org) → LTS sürümünü indir ve kur. Kontrol için terminale `node -v` yaz; `v20` ya da daha yüksek bir sayı görmelisin.
+3. FLOP cüzdan dosyası ve parolası (1. adım).
+
+Terminal nerede?
+- Mac: Spotlight'a (⌘ + Boşluk) "Terminal" yaz.
+- Windows: Başlat'a "cmd" yaz, "Komut İstemi"ni aç. (PowerShell'de `npm` komutu izin hatası verebilir; Komut İstemi'ni kullan.)
+
+## 1. Kimliğini oluştur ve cüzdan dosyasını indir (DID Studio)
+
+Aracın çalışması için bir FLOP cüzdan dosyası gerekiyor. Bunu, daha önce yayınladığım **Technocore DID Studio** ile tarayıcında 2 dakikada oluşturursun. Kurulum yok; anahtarın sayfadan hiçbir yere gitmez.
+
+👉 [kriptolia.github.io/technocore-did-studio](https://kriptolia.github.io/technocore-did-studio/) (bilgisayarda Chrome, Edge, Safari ya da Firefox ile aç)
+
+### İlk kez kimlik oluşturuyorsan
+
+1. Sayfadaki **1 · Kimliğini oluştur** bölümünde "Parola" kutusuna en az 12 karakterlik bir parola yaz. "Parola tekrar" kutusuna aynısını yaz.
+   - Bu parolayı bir yere not et. Unutursan kimliğini ve cüzdanını kurtaramazsın; bunu kurtaracak bir merkez yok.
+2. **Kimlik oluştur** düğmesine bas. Ekranda `did:key:z6Mk…` ile başlayan kimliğin çıkar.
+   - Bu düğmeye bir kez bas: her basış yeni bir kişi demek. Aynı kişinin birden fazla kimliği tek katılımcı sayılıyor.
+3. **2 · Yedeğini indir** bölümünde önce **Şifreli yedeği indir**'e bas. İndirilenler klasörüne `technocore-identity-….json` gelir. Bu dosyayı güvenli bir yerde sakla (ör. bulut + USB). Kimliğine geri dönmenin tek yolu bu dosya ve parolan.
+4. Aynı bölümde **Cüzdan dosyasını indir**'e bas. İndirilenler klasörüne `flop-wallet-XXXX.json` gelir. Araç bu dosyayı kullanacak; parolası DID parolan.
+
+### DID rehberimle daha önce kimlik oluşturduysan
+
+Yeni kimlik oluşturma, eskisini kullan:
+
+1. DID Studio'yu aç, "Parola" kutusuna DID parolanı yaz.
+2. **Yedeğim var, yükle**'ye bas ve daha önce indirdiğin `technocore-identity-….json` dosyasını seç. Kimliğin aynen geri gelir.
+3. **2 · Yedeğini indir** bölümünde **Cüzdan dosyasını indir**'e bas. `flop-wallet-XXXX.json` İndirilenler klasörüne gelir.
+
+### Bilmen gerekenler
+
+- Sayfayı yenilersen anahtar bellekten silinir; yedeği yeniden yüklemen gerekir. Bu normal.
+- `flop-wallet-XXXX.json` ve parolan birlikte anahtarının kendisidir: kimseyle paylaşma, hiçbir siteye ya da bota yükleme. Yalnızca kendi bilgisayarındaki araçta kullan.
+- DID adresin (`did:key:…`) ve FLOP adresin (`5…` ile başlar) herkese açıktır; paylaşabilirsin.
+- Talisman, SubWallet ya da Polkadot.js'de zaten bir FLOP cüzdanın varsa, oradan "JSON olarak dışa aktar" ile aldığın dosya da olur.
+
+## 2. Aracı indir ve kur
+
+1. [github.com/kriptolia/flop-agent](https://github.com/kriptolia/flop-agent) → yeşil "Code" düğmesi → "Download ZIP".
+2. İndirilenler'deki `flop-agent-main.zip` dosyasına çift tıklayıp aç. Klasörün içinde `kfa.mjs` dosyasını görmelisin; görmüyorsan bir klasör daha içeri gir.
+3. Terminalde o klasöre geç ve bağımlılıkları kur:
+
+Mac:
+
+```
+cd ~/Downloads/flop-agent-main
+npm install
+```
+
+Windows:
+
+```
+cd %USERPROFILE%\Downloads\flop-agent-main
+npm install
+```
+
+Kurulum bir kez yapılır. Sonraki komutların hepsini bu klasörün içinde çalıştır.
+
+İpucu: Komutta dosya yolunu yazmak yerine `flop-wallet-XXXX.json` dosyasını terminal penceresine sürükleyip bırakabilirsin; tam yolu kendisi yazar.
+
+## 3. Ücretsiz FLOP al
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
+```
+
+(Windows'ta yol: `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`)
+
+- Parolanı sorar; yazarken ekranda görünmez, sonra Enter.
+- İlk talepte 1 FLOP gelir. Sonraki talep 10 FLOP verir; şartı, önceki hibeden sonra bağımsız bir miner'la ücretli bir oturum tamamlamış olman (ödeme kesinleşmiş olmalı). Cüzdan başına 24 saatte en çok 10 FLOP, aynı internet bağlantısından 24 saatte en çok 3 talep.
+- Faucet meşgulse araç aynı talebi kendisi birkaç kez tekrar gönderir; çift hibe olmaz.
+- Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
+
+## 4. Miner'lara bak (isteğe bağlı, para harcamaz)
+
+```
+node kfa.mjs miners --max-per-session 1
+```
+
+Oturum başına en çok 1 FLOP isteyen, çalıştığı kanıtlanmış miner'ları sıralar; elenenlerin nedenini yazar.
+
+## 5. Harca: ilk oturum
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1
+```
+
+- Önce parolanı, sonra planı gösterip "Başlansın mı? (e/h)" diye sorar. `e` yaz, Enter.
+- Araç miner'ı seçer, kanalı açar, kısa bir soru sorar ve yanıtı doğrular. Başarılı bir oturum 2–10 dakika sürer; dakikada bir durum satırı yazar.
+- Sonunda "Tamam ✓ ödeme kesinleşti" ve bir özet görürsün.
+- Miner yanıt vermezse ya da takılırsa para kendiliğinden iade edilir (kanal süresi dolunca, en çok ~24 dakika). Bu sırada pencereyi kapatma.
+
+## 6. Daha fazla FLOP al ve harcamaya devam et
+
+İlk oturum tamamlanınca 10 FLOP talep edebilirsin:
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9
+```
+
+Günlük rutin: her gün bir kez `claim` (10 FLOP), sonra `spend`.
+
+## 7. Ayarları kendine göre değiştir
+
+| Seçenek | Ne yapar | Önerimiz |
+|---|---|---|
+| `--per-session` | Oturum başına ödemek istediğin tutar | 0.9 |
+| `--max-per-session` | Oturum başına en çok; daha fazlasını isteyen miner atlanır | 1 |
+| `--budget` | Bu çalıştırmada miner'lara ödenecek toplam | bakiyenden biraz az |
+| `--sessions` | En çok oturum sayısı | bütçe ÷ 1 |
+| `--model` | Yalnız bu modeli sunan miner'lar (ör. `qwen/qwen3-8b`) | boş bırak |
+| `--claim` | Bakiye azalınca faucet'ten kendisi ister | isteğe bağlı |
+| `--lang en` | İngilizce çıktı | — |
+
+- Kasım 2026 sonunda miner'ların çoğu oturum başına en az 0,9–3 FLOP istiyor. 1 FLOP sınırıyla yeterince miner var. Daha az ödemek istersen bekleyen miner sayısı düşer; `miners` sana en ucuzunu ve gereken sınırı söyler.
+- Araç miner'ın istediğinden fazlasını ödemez ve senin sınırını aşmaz.
+- İşlem ücretleri bütçeye dahil değildir: oturum başına ~0,01 FLOP; takılan bir kanalın iadesi ayrıca ~0,02 FLOP.
+
+## 8. Durum ve kurtarma
+
+```
+node kfa.mjs status  --keystore ~/Downloads/flop-wallet-XXXX.json
+node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
+```
+
+- `status`: bakiye, tamamlanan oturumlar, bekleyen kanallar.
+- `recover --wait`: pencereyi erken kapattıysan bekleyen kanalı izler, süresi dolunca parayı geri alır.
+
+Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`~/.kriptolia-flop-agent`), böylece hiçbir kanal unutulmaz. Bu klasörü paylaşma.
+
+## Sık karşılaşılanlar
+
+- **"Şu an ödeme yapılabilecek uygun miner yok"**: birkaç dakika sonra tekrar dene. Sınırın düşükse ekranda yazan `--max-per-session` değerini kullan.
+- **"FLOPScan şu an yanıt vermiyor"**: explorer geçici olarak kapalı; araç veri olmadan ödeme yapmaz. Biraz sonra tekrar dene.
+- **"Ağ blokları geç kesinleştiriyor"**: zincir yavaş; araç kendisi bekler.
+- **"İade için bekleniyor"**: miner yanıt vermedi; araç süre dolunca parayı geri alır. Pencereyi kapatma.
+- **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: araç kanalı izler; miner öderse oturum sayılır, ödemezse para iade edilir.
+- **"Faucet vermedi"**: 24 saat dolmamış ya da önceki hibeden sonra henüz ücretli bir oturum tamamlanmamış olabilir. Önce bir oturum tamamla.
+- **"Faucet sonucu belirsiz"**: faucet yoğun; birkaç dakika sonra `claim`'i tekrar çalıştır. Araç aynı talebi gönderir, çift hibe olmaz.
+- **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır.
+- **"Cüzdan açılamadı"**: parola yanlış ya da dosya bozuk. DID parolanı kullan.
+
+## Kurallar ve güvenlik
+
+- Kendi miner'ına yaptığın harcama sayılmaz. Aynı kişinin kontrolündeki cüzdanlar tek katılımcı sayılır; çok cüzdan açmak işe yaramaz.
+- İşlem ücretleri sayılmaz; sayılan, miner'a kesinleşen ödeme.
+- FLOP hiçbir zaman seed phrase, depozito ya da ödeme istemez. Resmî linkler yalnızca flop.finance/official sayfasında.
+- Anahtarın ve parolan bilgisayarından çıkmaz. Araç yalnız şunlarla konuşur: FLOP RPC, FLOPScan, miner uç noktaları, gateway model listesi, GitHub (operatörlerin paylaştığı miner listesi) ve `claim` sırasında faucet.
+- Kod açık: istediğin her satırı okuyabilirsin.
+
+Bu rehber ve araç KriptoliaTR tarafından hazırlandı; FLOP Labs ile bağlantılı değildir. Airdrop garantisi değildir: payı harcaman belirler.
