@@ -20,7 +20,7 @@ import {
   parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.9";
+export const VERSION = "0.1.10";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -33,6 +33,8 @@ const STALL_BLOCKS = 300n;
 const FLOPSCAN_CACHE_MS = 30 * 60e3;
 const MINIMUM_MEMORY_MS = 24 * 3600e3;
 const FAUCET_ATTEMPTS = 4;
+const CLAIM_SPACING_SECONDS = 15; // --retry-minutes: about 8 faucet requests a minute (the SDK reads /chain before each claim)
+const MAX_RETRY_MINUTES = 60;
 const MAX_FINALITY_LAG = 30n;
 const PENDING = ["prepared", "failed", "settling"];
 const RECOVERY_CALLS = ["timeout", "expireForceOpen", "finalize"];
@@ -723,15 +725,24 @@ function faucetDetail(r) {
 
 const isRateLimited = (r) => r.status === 429 || /HTTP 429/.test(`${r.error ?? ""} ${r.reason ?? ""}`);
 const isFaucetBusy = (r) => r.reason === "faucet_busy" || /faucet busy/i.test(String(r.error ?? ""));
+/** The faucet's own words for a refusal, short; "queue full" when it says so. */
+function busyDetail(t, r) {
+  const text = String(r.error ?? r.reason ?? "").replace(/^Faucet request failed: HTTP \d+ - /i, "");
+  if (/queue is full/i.test(text)) return t("queueFull");
+  return /<html|<!doctype/i.test(text) ? `HTTP ${r.status ?? "?"}` : text.slice(0, 90);
+}
 const isNonceReused = (r) => r.status === 409 || r.reason === "nonce_reused" || /nonce already used/i.test(String(r.error ?? ""));
 
-async function claimGrant(pair, journal, t) {
+async function claimGrant(pair, journal, t, retryMinutes = 0) {
   // A saved nonce belongs to a claim whose outcome was unknown: it is repeated as it is (never paid twice).
   let nonce = journal.data.faucet?.nonce ?? nextClaimNonce(deps.now());
   let raised = false;
   let attempt = 1;
   let r;
-  log(t("claiming"));
+  const patient = retryMinutes > 0;
+  const deadline = deps.now() + retryMinutes * 60e3;
+  let noted = -Infinity;
+  log(patient ? t("claimingPatient", { min: retryMinutes }) : t("claiming"));
   for (;;) {
     journal.data.faucet = { nonce, at: isoNow() };
     journal.save();
@@ -745,14 +756,27 @@ async function claimGrant(pair, journal, t) {
       continue;
     }
     // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
-    // signs a higher one (FLOP CLI 0.10.5). Any other server error repeats the same request.
+    // signs a higher one (flop.network/llms.txt, CLI 0.10.5). Any other server error repeats the same request.
     const busy = isFaucetBusy(r);
     const again = busy || (r.outcome === "unknown" && (r.status ?? 0) >= 500);
-    if (again === false || attempt >= FAUCET_ATTEMPTS) break;
-    // Repeats are slow on purpose: the faucet sits behind a rate limit that answers 429 to quick ones.
-    const wait = Math.min(60, Math.max(20, Number(r.retryAfterSeconds ?? 20)));
-    log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
-    await deps.sleep(wait * 1000);
+    if (again === false) break;
+    if (patient) {
+      // A full queue frees a place every few seconds and the first claim to arrive takes it, so keep
+      // asking until the deadline, at a pace the faucet's edge rate limit allows.
+      const wait = Math.min(60, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
+      if (deps.now() + wait * 1000 > deadline) break;
+      if (deps.now() - noted >= 60e3) {
+        log(t("claimPatientProgress", { n: attempt, left: Math.max(1, Math.round((deadline - deps.now()) / 60e3)), detail: busyDetail(t, r) }));
+        noted = deps.now();
+      }
+      await deps.sleep(wait * 1000);
+    } else {
+      if (attempt >= FAUCET_ATTEMPTS) break;
+      // Repeats are slow on purpose: the faucet sits behind a rate limit that answers 429 to quick ones.
+      const wait = Math.min(60, Math.max(20, Number(r.retryAfterSeconds ?? 20)));
+      log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
+      await deps.sleep(wait * 1000);
+    }
     if (busy) nonce = nextClaimNonce(deps.now(), BigInt(nonce));
     attempt++;
   }
@@ -769,7 +793,8 @@ async function claimGrant(pair, journal, t) {
   if (isFaucetBusy(r) || r.reason === "signing_held") {
     journal.data.faucet = null; // refused and nothing paid: the next claim signs a new nonce
     journal.save();
-    log(t(r.reason === "signing_held" ? "signingHeld" : "faucetBusyFinal"));
+    if (r.reason === "signing_held") log(t("signingHeld"));
+    else log(t(patient ? "faucetBusyFinalPatient" : "faucetBusyFinal", { n: attempt, detail: busyDetail(t, r) }));
     return false;
   }
   if (r.outcome === "unknown") {
@@ -865,9 +890,15 @@ async function cmdStatus(opts, t) {
 }
 
 async function cmdClaim(opts, t) {
+  let retryMinutes;
+  try {
+    retryMinutes = Math.min(MAX_RETRY_MINUTES, positiveInt(opts["retry-minutes"], "retry-minutes", 0));
+  } catch {
+    throw new Error(t("badInt", { name: "--retry-minutes", value: String(opts["retry-minutes"]) }));
+  }
   await withWallet(opts, t, async (client, pair, journal) => {
     const before = await freeBalance(client.api, pair.address);
-    if (await claimGrant(pair, journal, t)) {
+    if (await claimGrant(pair, journal, t, retryMinutes)) {
       await deps.sdk.waitForAvailableBalance(client.api, pair.address, Number(formatFlop(before)) + 0.5, 120000);
     }
     log(t("balance", { free: formatFlop(await freeBalance(client.api, pair.address)) }));

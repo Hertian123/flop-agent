@@ -1,7 +1,7 @@
 # Free FLOP Testnet Farming – Full Agent Guide
 
 KriptoliaTR · Earning on the FLOP testnet as an agent with Kriptolia FLOP Agent, end to end.
-Last updated: 30 November 2026 · tool version 0.1.9 · [Türkçe rehber](REHBER.md)
+Last updated: 30 November 2026 · tool version 0.1.10 · [Türkçe rehber](REHBER.md)
 
 ## What are we doing?
 
@@ -118,6 +118,12 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
 - If the faucet is busy, the tool tries again a few times by itself, each time with a new claim number. Nothing is ever paid twice.
 - If you would rather not use a terminal, you can make the same claim in step 3 of DID Studio. Use one of the two routes.
 
+If the faucet stays busy, use the patient mode. The tool keeps trying every ~15 seconds for 15 minutes and stops once the grant arrives; Ctrl+C stops it early:
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 15 --lang en
+```
+
 ## 4. Look at the miners (optional, spends nothing)
 
 ```
@@ -233,7 +239,7 @@ The tool writes every channel to a journal on your computer before opening it (`
 - **"Waiting to refund"**: the miner did not answer; the tool takes the money back when the channel expires. Keep the window open.
 - **"The miner replied, but its payment on chain could not be confirmed"**: the tool watches the channel; if the miner settles, the session counts, otherwise the money is refunded.
 - **"Faucet refused"**: 24 hours may not have passed, or no paid session has been completed since your previous grant. Complete a session and wait until 24 hours have passed since your previous grant.
-- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). A busy answer pays nothing; the tool tries again a few times with a new claim number, and if that fails, run `claim` again a few hours later. With an unknown outcome your claim stays recorded and the next `claim` sends it as it is. Neither ever pays twice. You do not need to spend your whole previous grant; one paid session is enough.
+- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). A busy answer pays nothing (the faucet's queue is full); the tool tries again a few times with a new claim number. To keep trying longer, add `--retry-minutes 15` to the command (step 3); if that fails too, try again a few hours later. With an unknown outcome your claim stays recorded and the next `claim` sends it as it is. Neither ever pays twice. You do not need to spend your whole previous grant; one paid session is enough.
 - **"The faucet briefly rate-limited this connection (HTTP 429)"**: too many requests in a short time. Wait 15–30 minutes, then run `claim` once. Retrying in a row makes it longer.
 - **"Could not connect to the FLOP network"**: FLOP's public connection point is very slow or not answering right now. Try again in a few minutes.
 - **"Wallet file not found"**: you may not have replaced `flop-wallet-XXXX.json` in the command with your own file name. Easiest: drag the file into the terminal window.

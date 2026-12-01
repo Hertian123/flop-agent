@@ -45,6 +45,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 
 - `miners` para harcamaz ve cüzdan istemez; uygun miner'ları sıralar, elenenleri nedenlerine göre sayar (tek tek görmek için `--all`). 1–2 dakika sürer.
 - Parola sorulduğunda yazılır, ekranda görünmez. Cüzdan dosyası yalnız senin bilgisayarında açılır.
+- Faucet meşgulse `claim` komutunun sonuna `--retry-minutes 15` ekle: 15 dakika boyunca ~15 sn arayla dener, hibe gelince durur.
 - Tüm seçenekler: `node kfa.mjs --help` · İngilizce çıktı: `--lang en`
 
 ### Ne kadar harcar?
@@ -121,6 +122,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 - `miners` spends nothing and needs no wallet; it ranks the usable miners and counts the skipped ones by reason (`--all` lists each one). It takes 1–2 minutes.
 - The password prompt hides what you type. The wallet file is opened only on your computer.
+- If the faucet is busy, add `--retry-minutes 15` to `claim`: it keeps trying every ~15 s for 15 minutes and stops once the grant arrives.
 - All options: `node kfa.mjs --help --lang en`
 
 ### How much does it spend?
@@ -155,6 +157,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 ## Sürüm notları / Release notes
 
+- **0.1.10** — `claim --retry-minutes 15`: faucet meşgulse (kuyruk dolu) 15 dakika boyunca ~15 sn arayla, her seferinde yeni numarayla dener; hibe gelince ya da 429'da durur. Faucet'in meşgul açıklaması (ör. "kuyruk dolu") ekrana yazılır. / `claim --retry-minutes 15`: while the faucet is busy (queue full), keep trying every ~15 s for 15 minutes with a new nonce each time; it stops on a grant or a 429. The faucet's busy reason (e.g. "queue full") is shown.
 - **0.1.9** — Faucet talep numarası (nonce) artık nanosaniye cinsinden (DID Studio gibi); 409 "Nonce already used" gelirse faucet'in istediği sınırın üstünde bir kez daha dener. "Meşgul" (faucet_busy) cevabında hiçbir şey ödenmemiştir; araç her denemede yeni bir numara kullanır (FLOP CLI 0.10.5 gibi). Ağa bağlanırken 60 sn bekler; bağlanamazsa anlaşılır bir mesaj verir. / The faucet claim nonce is now in nanoseconds (as DID Studio signs it); on 409 "Nonce already used" it tries once more above the faucet's floor. A busy answer (faucet_busy) pays nothing, and each try signs a new nonce (as FLOP CLI 0.10.5 does). It waits 60 s to connect to the network and says so plainly when it cannot.
 - **0.1.8** — `miners` artık kısa: uygun miner'lar ve elenenlerin nedene göre sayısı (tek tek liste `--all` ile); kontrolün 1–2 dakika sürdüğü yazılıyor. Rehber: 10 FLOP'luk talep ilk hibeden 24 saat sonra (1. gün 1 FLOP ile bir oturum); iade ~20–25 dakika; Windows'ta iç içe açılan klasör ve adres çubuğundan Komut İstemi. / `miners` is short now: the usable miners and the skipped ones counted by reason (each one with `--all`); it says the check takes 1–2 minutes. Guide: the 10 FLOP claim comes 24 hours after the first grant (day 1: 1 FLOP, one session); refunds take ~20–25 minutes; the nested folder on Windows and Command Prompt from the address bar.
 - **0.1.7** — Ondalıkta virgül de olur (`0,9`); tek tire ya da metin düzenleyicinin çevirdiği uzun tire (—) iki tire sayılır; yanlış yazılmış seçenek ya da fazladan kelime varsa araç para harcamadan durup nedenini söyler; tutar hataları Türkçe; tam sayılarda `3.0` da olur; yanlış cüzdan yolu ya da kimlik yedeği verilirse ne yapılacağı yazılır. MIT lisans dosyası. / A decimal comma works too (`0,9`); a single hyphen or an editor's long dash (—) counts as two dashes; a mistyped option or a stray word stops the tool before it spends anything, with the reason; amount errors in the chosen language; whole numbers accept `3.0` too; a wrong wallet path or the identity backup file gets a plain explanation. MIT license file.

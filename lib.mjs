@@ -54,7 +54,7 @@ export function parseArgs(argv) {
 
 export const KNOWN_OPTIONS = [
   "keystore", "budget", "per-session", "max-per-session", "sessions", "model", "prompt", "max-tokens", "claim",
-  "allow-unproven", "no-wait", "no-github", "send", "wait", "yes", "lang", "rpc", "limit", "pause", "help", "version", "all",
+  "allow-unproven", "no-wait", "no-github", "send", "wait", "yes", "lang", "rpc", "limit", "pause", "help", "version", "all", "retry-minutes",
 ];
 
 /** Option names the tool does not know (usually a typo), each as "--name". */
@@ -282,6 +282,7 @@ Seçenekler:
   --claim                   spend: bakiye azalınca faucet'ten iste
   --allow-unproven          FLOPScan verisi olmayan ya da son 2 saatte ödeme almamış miner'ları da dene
   --all                     elenen miner'ları tek tek göster
+  --retry-minutes <dk>      claim: faucet meşgulse bu kadar dakika boyunca ~15 sn arayla dener (en çok 60)
   --no-wait                 spend: takılan kanalın iadesini bekleme (sonra recover)
   --send                    recover: iadeyi gönder (yoksa yalnız gösterir)
   --wait                    recover: süre dolana kadar bekleyip iadeyi gönder
@@ -343,7 +344,11 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     claiming: "Faucet'ten agent hibesi isteniyor...",
     faucetBusy: "     Faucet meşgul (hiçbir şey ödenmedi); {sec} sn sonra yeni bir talep numarasıyla tekrar deneniyor ({attempt}/{max})...",
     faucetRetry: "     Faucet yanıt veremedi; {sec} sn sonra aynı istek tekrar gönderiliyor ({attempt}/{max})...",
-    faucetBusyFinal: "Faucet şu an meşgul; hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır; araç yeni bir talep numarası kullanır.",
+    faucetBusyFinal: "Faucet şu an meşgul ({detail}); hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 15 ekle.",
+    faucetBusyFinalPatient: "{n} denemede faucet'te yer açılmadı ({detail}); hiçbir şey ödenmedi. Birkaç saat sonra yeniden dene.",
+    claimingPatient: "Faucet'ten agent hibesi isteniyor; meşgulse {min} dakika boyunca ~15 sn arayla denenecek (durdurmak için Ctrl+C)...",
+    claimPatientProgress: "     … {n}. deneme: faucet meşgul ({detail}); yaklaşık {left} dk daha denenecek...",
+    queueFull: "kuyruk dolu",
     signingHeld: "Faucet şu an hibe imzalamıyor; hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır.",
     nonceRaised: "     Faucet daha büyük bir talep numarası istedi; yeni numarayla tekrar deneniyor...",
     rpcUnreachable: "FLOP ağına bağlanılamadı ({rpc}): ağ şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.",
@@ -432,6 +437,7 @@ Options:
   --claim                   spend: ask the faucet when the balance runs low
   --allow-unproven          also try miners with no FLOPScan data or no paid session in the last 2 hours
   --all                     show every skipped miner
+  --retry-minutes <min>     claim: while the faucet is busy, keep trying every ~15 s for this many minutes (at most 60)
   --no-wait                 spend: do not wait to refund a stuck channel (run recover later)
   --send                    recover: submit (otherwise only shows)
   --wait                    recover: wait until refundable, then submit
@@ -493,7 +499,11 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     claiming: "Asking the faucet for the agent grant...",
     faucetBusy: "     The faucet is busy (nothing was paid); trying again with a new claim number in {sec} s ({attempt}/{max})...",
     faucetRetry: "     The faucet could not answer; sending the same request again in {sec} s ({attempt}/{max})...",
-    faucetBusyFinal: "The faucet is busy right now; nothing was paid. Run claim again in a few hours; the tool uses a new claim number.",
+    faucetBusyFinal: "The faucet is busy right now ({detail}); nothing was paid. Run claim again in a few hours, or add --retry-minutes 15 to the command to keep trying longer.",
+    faucetBusyFinalPatient: "No room at the faucet after {n} tries ({detail}); nothing was paid. Try again in a few hours.",
+    claimingPatient: "Asking the faucet for the agent grant; while it is busy, trying every ~15 s for {min} minutes (Ctrl+C stops)...",
+    claimPatientProgress: "     … try {n}: the faucet is busy ({detail}); about {left} more minutes...",
+    queueFull: "queue full",
     signingHeld: "The faucet is not signing grants right now; nothing was paid. Run claim again in a few hours.",
     nonceRaised: "     The faucet asked for a higher claim number; trying again with a new one...",
     rpcUnreachable: "Could not connect to the FLOP network ({rpc}): it is very slow or not answering right now. Try again in a few minutes.",
