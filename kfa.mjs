@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { Keyring } from "@polkadot/keyring";
 import { cryptoWaitReady, decodeAddress } from "@polkadot/util-crypto";
@@ -17,10 +18,10 @@ import * as sdk from "@flop-labs/sdk";
 import {
   TESTNET_GENESIS, PROMPTS, parseFlop, formatFlop, maxBig, minBig, parseArgs, positiveInt, extractMinerPairs,
   summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, summarizeSkipped,
-  parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom,
+  parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom, chainCachingFetch,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.11";
+export const VERSION = "0.1.12";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -33,8 +34,13 @@ const STALL_BLOCKS = 300n;
 const FLOPSCAN_CACHE_MS = 30 * 60e3;
 const MINIMUM_MEMORY_MS = 24 * 3600e3;
 const FAUCET_ATTEMPTS = 4;
-const CLAIM_SPACING_SECONDS = 30; // --retry-minutes: about 4 faucet requests a minute (the SDK reads /chain before each claim); 15 s drew a 429
-const MAX_RETRY_MINUTES = 60;
+// One faucet try a minute: the claims reported to land on 1 Dec (flop-labs/network#2203) came at this pace, and
+// with /chain read once per run it is about one request a minute, far below the edge rate limit (15 s drew a 429).
+const CLAIM_SPACING_SECONDS = 60;
+const MAX_RETRY_MINUTES = 180;
+const RATE_LIMIT_PAUSE_SECONDS = 300; // --retry-minutes: after a 429, wait at least this long, then send the same request
+const MAX_RATE_LIMIT_PAUSE_SECONDS = 900; // a longer 429 ends the run (the request is kept for later)
+const CHAIN_CACHE_MS = 30 * 60e3;
 const MAX_FINALITY_LAG = 30n;
 const PENDING = ["prepared", "failed", "settling"];
 const RECOVERY_CALLS = ["timeout", "expireForceOpen", "finalize"];
@@ -48,6 +54,7 @@ export const deps = {
   fetch: (...args) => globalThis.fetch(...args),
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  keepAwake: () => keepMacAwake(),
 };
 
 const log = (line = "") => console.log(line);
@@ -732,6 +739,22 @@ function busyDetail(t, r) {
   return /<html|<!doctype/i.test(text) ? `HTTP ${r.status ?? "?"}` : text.slice(0, 90);
 }
 const isNonceReused = (r) => r.status === 409 || r.reason === "nonce_reused" || /nonce already used/i.test(String(r.error ?? ""));
+/** No answer came back: the connection failed before the claim was sent. Our own checks do not count. */
+const isNoAnswer = (r) => r.success !== true && r.outcome === "refused" && r.status === undefined
+  && /nonce must be|signature must be|expected a Testnet faucet/i.test(String(r.error ?? "")) === false;
+
+/** macOS: keep the computer awake while a long claim runs; caffeinate exits together with this process. */
+function keepMacAwake() {
+  if (process.platform !== "darwin") return false;
+  try {
+    const child = spawn("/usr/bin/caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function claimGrant(pair, journal, t, retryMinutes = 0) {
   // A saved nonce belongs to a claim whose outcome was unknown: it is repeated as it is (never paid twice).
@@ -743,42 +766,60 @@ async function claimGrant(pair, journal, t, retryMinutes = 0) {
   const deadline = deps.now() + retryMinutes * 60e3;
   let noted = -Infinity;
   log(patient ? t("claimingPatient", { min: retryMinutes }) : t("claiming"));
-  for (;;) {
-    journal.data.faucet = { nonce, at: isoNow() };
-    journal.save();
-    r = await deps.sdk.claimTestnetAgentFunds(pair.address, { nonce, sign: (message) => pair.sign(message), timeout: 90000 });
-    if (r.success === true || isRateLimited(r)) break;
-    if (isNonceReused(r) && raised === false) {
-      // The faucet wants a nonce above the address's previous one (DID Studio signs nanosecond nonces).
-      raised = true;
-      nonce = nextClaimNonce(deps.now(), nonceFloorFrom(r.error) ?? BigInt(nonce));
-      log(t("nonceRaised"));
-      continue;
-    }
-    // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
-    // signs a higher one (flop.network/llms.txt, CLI 0.10.5). Any other server error repeats the same request.
-    const busy = isFaucetBusy(r);
-    const again = busy || (r.outcome === "unknown" && (r.status ?? 0) >= 500);
-    if (again === false) break;
-    if (patient) {
-      // A full queue frees a place every few seconds and the first claim to arrive takes it, so keep
-      // asking until the deadline, at a pace the faucet's edge rate limit allows.
-      const wait = Math.min(60, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
-      if (deps.now() + wait * 1000 > deadline) break;
-      if (deps.now() - noted >= 60e3) {
-        log(t("claimPatientProgress", { n: attempt, left: Math.max(1, Math.round((deadline - deps.now()) / 60e3)), detail: busyDetail(t, r) }));
-        noted = deps.now();
+  if (patient && deps.keepAwake() === true) log(t("keepAwake"));
+  // The SDK reads the faucet's /chain before every claim; within one run a single read is enough.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = chainCachingFetch(realFetch, CHAIN_CACHE_MS, deps.now);
+  try {
+    for (;;) {
+      journal.data.faucet = { nonce, at: isoNow() };
+      journal.save();
+      r = await deps.sdk.claimTestnetAgentFunds(pair.address, { nonce, sign: (message) => pair.sign(message), timeout: 90000 });
+      if (r.success === true) break;
+      if (isNonceReused(r) && raised === false) {
+        // The faucet wants a nonce above the address's previous one (DID Studio signs nanosecond nonces).
+        raised = true;
+        nonce = nextClaimNonce(deps.now(), nonceFloorFrom(r.error) ?? BigInt(nonce));
+        log(t("nonceRaised"));
+        continue;
+      }
+      // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
+      // signs a higher one (flop.network/llms.txt, CLI 0.10.5). Anything else repeats the same request.
+      const limited = isRateLimited(r);
+      const busy = limited === false && isFaucetBusy(r);
+      const noAnswer = limited === false && busy === false && isNoAnswer(r);
+      const unclear = limited === false && busy === false && r.outcome === "unknown";
+      let wait;
+      if (patient) {
+        // Ask about once a minute until the deadline. A lost connection, an unclear answer or a short
+        // rate limit does not end the run; a refusal the faucet means does.
+        if ((busy || limited || noAnswer || unclear) === false) break;
+        if (limited) {
+          wait = Math.max(RATE_LIMIT_PAUSE_SECONDS, Number(r.retryAfterSeconds ?? 0));
+          if (wait > MAX_RATE_LIMIT_PAUSE_SECONDS || deps.now() + wait * 1000 > deadline) break;
+          log(t("rateLimitedPause", { min: Math.ceil(wait / 60) }));
+        } else {
+          wait = Math.min(300, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
+          if (deps.now() + wait * 1000 > deadline) break;
+          if (noAnswer) log(t("faucetUnreachableRetry", { detail: faucetDetail(r), sec: wait }));
+          else if (unclear) log(t("faucetUnknownRetry", { detail: faucetDetail(r), sec: wait }));
+          else if (deps.now() - noted >= 60e3) {
+            log(t("claimPatientProgress", { n: attempt, left: Math.max(1, Math.round((deadline - deps.now()) / 60e3)), detail: busyDetail(t, r) }));
+            noted = deps.now();
+          }
+        }
+      } else {
+        const again = busy || (unclear && (r.status ?? 0) >= 500);
+        if (again === false || attempt >= FAUCET_ATTEMPTS) break;
+        wait = Math.min(120, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
+        log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
       }
       await deps.sleep(wait * 1000);
-    } else {
-      if (attempt >= FAUCET_ATTEMPTS) break;
-      // Repeats are slow on purpose: the faucet sits behind a rate limit that answers 429 to quick ones.
-      const wait = Math.min(60, Math.max(20, Number(r.retryAfterSeconds ?? 20)));
-      log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
-      await deps.sleep(wait * 1000);
+      if (busy) nonce = nextClaimNonce(deps.now(), BigInt(nonce));
+      attempt++;
     }
-    if (busy) nonce = nextClaimNonce(deps.now(), BigInt(nonce));
-    attempt++;
+  } finally {
+    globalThis.fetch = realFetch;
   }
   if (r.success === true) {
     journal.data.faucet = null;
@@ -804,7 +845,7 @@ async function claimGrant(pair, journal, t, retryMinutes = 0) {
   }
   journal.data.faucet = null;
   journal.save();
-  log(t("claimFail", { error: faucetDetail(r) }));
+  log(isNoAnswer(r) ? t("claimUnreachable", { detail: faucetDetail(r) }) : t("claimFail", { error: faucetDetail(r) }));
   return false;
 }
 

@@ -1,7 +1,7 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.11 · [English guide](GUIDE.md)
+Son güncelleme: 1 Aralık 2026 · araç sürümü 0.1.12 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 
@@ -118,10 +118,10 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
 - Faucet meşgulse araç kendisi birkaç kez dener, her seferinde yeni bir talep numarasıyla. Hiçbir şey iki kez ödenmez.
 - Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
 
-Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 15 dakika boyunca ~30 saniyede bir dener ve hibe gelince durur; erken durdurmak için Ctrl+C:
+Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 2 saate kadar dakikada bir dener ve hibe gelince kendisi durur; erken durdurmak için Ctrl+C. Terminal penceresini kapatma. Mac'te araç bilgisayarı uyanık tutar (kapağı kapatma); Windows'ta bilgisayar fişe takılı kalsın ve uykuya geçmesin:
 
 ```
-node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 15
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 120
 ```
 
 ## 4. Miner'lara bak (isteğe bağlı, para harcamaz)
@@ -239,8 +239,9 @@ Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`
 - **"İade için bekleniyor"**: miner yanıt vermedi; araç süre dolunca parayı geri alır. Pencereyi kapatma.
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: araç kanalı izler; miner öderse oturum sayılır, ödemezse para iade edilir.
 - **"Faucet vermedi"**: 24 saat dolmamış ya da önceki hibeden sonra henüz ücretli bir oturum tamamlanmamış olabilir. Bir oturum tamamla ve önceki hibeden 24 saat geçmesini bekle.
-- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). "Meşgul" cevabında hiçbir şey ödenmemiştir (faucet'in kuyruğu dolu); araç birkaç kez yeni bir talep numarasıyla dener. Daha uzun denemesi için komutun sonuna `--retry-minutes 15` ekle (3. adım); olmazsa birkaç saat sonra tekrar dene. "Belirsiz" cevabında talebin kayıtlı kalır ve bir sonraki `claim`'de aynen gönderilir. İki durumda da çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
-- **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır.
+- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). "Meşgul" cevabında hiçbir şey ödenmemiştir (faucet'in kuyruğu dolu); araç birkaç kez yeni bir talep numarasıyla dener. Daha uzun denemesi için komutun sonuna `--retry-minutes 120` ekle (3. adım): 2 saate kadar dakikada bir dener. Olmazsa birkaç saat sonra tekrar dene. "Belirsiz" cevabında talebin kayıtlı kalır ve bir sonraki `claim`'de aynen gönderilir. İki durumda da çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
+- **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır. Sabırlı modda (`--retry-minutes`) araç kısa sınırlamalarda kendisi bekleyip devam eder.
+- **"Faucet'e ulaşılamadı"**: internet bağlantın bir an koptu ya da faucet cevap vermedi; talep gitmedi, hiçbir şey ödenmedi. Sabırlı modda araç kendisi bekleyip devam eder; normal `claim`'de birkaç dakika sonra yeniden çalıştır.
 - **"FLOP ağına bağlanılamadı"**: FLOP'un herkese açık bağlantı noktası şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.
 - **"Cüzdan dosyası bulunamadı"**: komuttaki `flop-wallet-XXXX.json` yerine kendi dosyanın adını yazmamış olabilirsin. En kolayı: dosyayı terminal penceresine sürükleyip bırak.
 - **"Bu dosya bir FLOP cüzdan dosyası değil"**: büyük ihtimalle yedek dosyasını (`technocore-identity-….json`) verdin. DID Studio'nun 2. adımındaki **Cüzdan dosyasını indir** ile gelen `flop-wallet-….json` dosyasını kullan.

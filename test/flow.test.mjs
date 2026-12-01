@@ -600,7 +600,7 @@ test("claim: a busy faucet is tried again with a higher nonce each time", async 
   const busy = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
   const w = world({ faucet: [busy, busy, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
   const { out } = await run(w, ["claim", "--keystore", keystore]);
-  assert.equal((out.match(/Faucet meşgul \(hiçbir şey ödenmedi\); 20 sn sonra yeni bir talep numarasıyla tekrar deneniyor \(\d\/4\)/g) ?? []).length, 2);
+  assert.equal((out.match(/Faucet meşgul \(hiçbir şey ödenmedi\); 60 sn sonra yeni bir talep numarasıyla tekrar deneniyor \(\d\/4\)/g) ?? []).length, 2);
   assert.match(out, /Faucet kabul etti: 10 FLOP \(işlem 0xok\)/);
   const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => BigInt(c[1]));
   assert.equal(nonces.length, 3);
@@ -613,7 +613,7 @@ test("claim: a faucet busy to the end pays nothing and keeps no nonce", async ()
   const busy = { success: false, outcome: "unknown", status: 503, error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
   const w = world({ faucet: [busy, busy, busy, busy] });
   const { out } = await run(w, ["claim", "--keystore", keystore]);
-  assert.match(out, /Faucet şu an meşgul \(Faucet busy; retry with the same nonce\); hiçbir şey ödenmedi\. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 15 ekle/);
+  assert.match(out, /Faucet şu an meşgul \(Faucet busy; retry with the same nonce\); hiçbir şey ödenmedi\. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 120 ekle/);
   const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => c[1]);
   assert.equal(nonces.length, 4);
   assert.equal(new Set(nonces).size, 4);
@@ -624,29 +624,29 @@ test("claim --retry-minutes keeps asking a full queue with new nonces until a pl
   const full = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - The claim queue is full. This attempt did not reach the faucet.", retryAfterSeconds: 1 };
   const w = world({ faucet: [full, full, full, full, full, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
   const start = w.clock.ms;
-  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "3"]);
-  assert.match(out, /meşgulse 3 dakika boyunca ~30 sn arayla denenecek/);
-  assert.match(out, /… 1\. deneme: faucet meşgul \(kuyruk dolu\); yaklaşık 3 dk daha denenecek/);
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "6"]);
+  assert.match(out, /meşgulse 6 dakika boyunca dakikada bir denenecek/);
+  assert.match(out, /… 1\. deneme: faucet meşgul \(kuyruk dolu\); yaklaşık 6 dk daha denenecek/);
   assert.match(out, /Faucet kabul etti: 10 FLOP \(işlem 0xok\)/);
   const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => BigInt(c[1]));
   assert.equal(nonces.length, 6);
   assert.ok(nonces.every((n, i) => i === 0 || n > nonces[i - 1]), "a new, higher nonce each time");
-  assert.equal(w.clock.ms - start, 5 * 30000, "30 s between tries");
+  assert.equal(w.clock.ms - start, 5 * 60000, "60 s between tries");
   assert.equal(journalOf().faucet, null);
 });
 
-test("claim --retry-minutes stops at its deadline, and at once on a 429", async () => {
+test("claim --retry-minutes stops at its deadline, and at once on a long 429", async () => {
   const full = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - The claim queue is full. This attempt did not reach the faucet.", retryAfterSeconds: 1 };
   const w = world({ faucet: Array(10).fill(full) });
-  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "1"]);
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "2"]);
   assert.match(out, /3 denemede faucet'te yer açılmadı \(kuyruk dolu\); hiçbir şey ödenmedi/);
   assert.equal(w.calls.filter((c) => c[0] === "claim").length, 3);
   assert.equal(journalOf().faucet, null);
-  const limited = { success: false, outcome: "refused", status: 429, error: "Faucet request failed: HTTP 429 - Too Many Requests", retryAfterSeconds: 600 };
+  const limited = { success: false, outcome: "refused", status: 429, error: "Faucet request failed: HTTP 429 - Too Many Requests", retryAfterSeconds: 1200 };
   const w2 = world({ faucet: [full, limited, full] });
-  const second = await run(w2, ["claim", "--keystore", keystore, "--retry-minutes", "5"]);
-  assert.match(second.out, /Faucet bu internet bağlantısını kısa süreliğine sınırladı \(HTTP 429, çok sık istek\)\. 10 dakika sonra claim'i bir kez çalıştır/);
-  assert.equal(w2.calls.filter((c) => c[0] === "claim").length, 2, "no retry into a rate limit");
+  const second = await run(w2, ["claim", "--keystore", keystore, "--retry-minutes", "60"]);
+  assert.match(second.out, /Faucet bu internet bağlantısını kısa süreliğine sınırladı \(HTTP 429, çok sık istek\)\. 20 dakika sonra claim'i bir kez çalıştır/);
+  assert.equal(w2.calls.filter((c) => c[0] === "claim").length, 2, "no retry into a long rate limit");
   assert.notEqual(journalOf().faucet, null, "the nonce is kept");
   const bad = await run(w2, ["claim", "--keystore", keystore, "--retry-minutes", "0"]);
   assert.match(bad.out, /Hata: --retry-minutes için pozitif bir tam sayı yaz/);
@@ -717,4 +717,53 @@ test("a wrong wallet path or the identity backup stops with a plain explanation"
   assert.equal(en.code, 1);
   assert.match(en.out, /error: This is not a FLOP wallet file: .*notes\.txt/);
   assert.equal(w.calls.length, 0, "nothing is contacted");
+});
+
+test("claim --retry-minutes waits out a short 429, a lost connection and an unclear answer", async () => {
+  const full = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - The claim queue is full. This attempt did not reach the faucet.", retryAfterSeconds: 1 };
+  const limited = { success: false, outcome: "refused", status: 429, error: "Faucet request failed: HTTP 429 - error code: 1015", retryAfterSeconds: 60 };
+  const lost = { success: false, outcome: "refused", error: "TypeError: fetch failed" };
+  const unclear = { success: false, outcome: "unknown", error: "Faucet request outcome unknown: TypeError: fetch failed" };
+  const w = world({ faucet: [full, limited, lost, unclear, full, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
+  const start = w.clock.ms;
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "30"]);
+  assert.match(out, /Faucet çok sık istek uyarısı verdi \(HTTP 429\); 5 dakika bekleyip aynı talebi yeniden göndereceğim/);
+  assert.match(out, /Faucet'e ulaşılamadı \(TypeError: fetch failed\); 60 sn sonra yeniden denenecek/);
+  assert.match(out, /Faucet'in cevabı belirsiz \(Faucet request outcome unknown: TypeError: fetch failed\); aynı talep 60 sn sonra yeniden gönderilecek/);
+  assert.match(out, /Faucet kabul etti: 10 FLOP \(işlem 0xok\)/);
+  assert.doesNotMatch(out, /Faucet vermedi/);
+  const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => BigInt(c[1]));
+  assert.equal(nonces.length, 6);
+  assert.ok(nonces[0] < nonces[1], "a new nonce after a busy answer");
+  assert.ok(nonces[1] === nonces[2] && nonces[2] === nonces[3] && nonces[3] === nonces[4], "the same request after a 429, a lost connection and an unclear answer");
+  assert.ok(nonces[4] < nonces[5], "a new nonce after the next busy answer");
+  assert.equal(w.clock.ms - start, (60 + 300 + 60 + 60 + 60) * 1000);
+  assert.equal(journalOf().faucet, null);
+});
+
+test("claim: a faucet that cannot be reached is named plainly, and nothing is kept", async () => {
+  const lost = { success: false, outcome: "refused", error: "TypeError: fetch failed" };
+  const w = world({ faucet: [lost] });
+  const { out } = await run(w, ["claim", "--keystore", keystore]);
+  assert.match(out, /Faucet'e ulaşılamadı \(TypeError: fetch failed\); talep gitmedi, hiçbir şey ödenmedi/);
+  assert.doesNotMatch(out, /Faucet vermedi/);
+  assert.equal(w.calls.filter((c) => c[0] === "claim").length, 1);
+  assert.equal(journalOf().faucet, null);
+});
+
+test("claim --retry-minutes runs at most 180 minutes and keeps the Mac awake; a plain claim does not", async () => {
+  const w = world();
+  let awake = 0;
+  w.deps.keepAwake = () => {
+    awake++;
+    return true;
+  };
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "999"]);
+  assert.match(out, /meşgulse 180 dakika boyunca dakikada bir denenecek/);
+  assert.match(out, /Mac bu deneme bitene kadar uykuya geçmeyecek; kapağı kapatma/);
+  assert.match(out, /Faucet kabul etti: 10 FLOP/);
+  assert.equal(awake, 1);
+  const plain = await run(w, ["claim", "--keystore", keystore]);
+  assert.doesNotMatch(plain.out, /uykuya/);
+  assert.equal(awake, 1, "a plain claim leaves sleep alone");
 });

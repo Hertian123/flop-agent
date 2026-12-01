@@ -45,7 +45,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 
 - `miners` para harcamaz ve cüzdan istemez; uygun miner'ları sıralar, elenenleri nedenlerine göre sayar (tek tek görmek için `--all`). 1–2 dakika sürer.
 - Parola sorulduğunda yazılır, ekranda görünmez. Cüzdan dosyası yalnız senin bilgisayarında açılır.
-- Faucet meşgulse `claim` komutunun sonuna `--retry-minutes 15` ekle: 15 dakika boyunca ~30 sn arayla dener, hibe gelince durur.
+- Faucet meşgulse `claim` komutunun sonuna `--retry-minutes 120` ekle: 2 saate kadar dakikada bir dener, hibe gelince durur. Terminal açık kalsın; Mac'te araç bu sırada bilgisayarı uyanık tutar.
 - Tüm seçenekler: `node kfa.mjs --help` · İngilizce çıktı: `--lang en`
 
 ### Ne kadar harcar?
@@ -76,7 +76,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 
 ### Güvenlik ve şeffaflık
 
-- Anahtar ve parola hiçbir sunucuya gönderilmez. Araç yalnız şunlarla konuşur: FLOP RPC (`wss://testnet.flop.network`), FLOPScan, miner uç noktaları, gateway model listesi, GitHub (operatörlerin paylaştığı miner listesi) ve `claim` sırasında faucet.
+- Anahtar ve parola hiçbir sunucuya gönderilmez. Araç yalnız şunlarla konuşur: FLOP RPC (`wss://testnet.flop.network`), FLOPScan, miner uç noktaları, gateway model listesi, GitHub (operatörlerin paylaştığı miner listesi) ve `claim` sırasında faucet. Mac'te `claim --retry-minutes` sürerken bilgisayar uyumasın diye yalnız macOS'un kendi `caffeinate` komutunu çalıştırır; başka program çalıştırmaz.
 - Kod açık: `kfa.mjs` (komutlar ve ağ), `lib.mjs` (saf mantık), `test/` (simüle edilmiş uçtan uca testler: `npm test`).
 
 ## English
@@ -122,7 +122,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 - `miners` spends nothing and needs no wallet; it ranks the usable miners and counts the skipped ones by reason (`--all` lists each one). It takes 1–2 minutes.
 - The password prompt hides what you type. The wallet file is opened only on your computer.
-- If the faucet is busy, add `--retry-minutes 15` to `claim`: it keeps trying every ~30 s for 15 minutes and stops once the grant arrives.
+- If the faucet is busy, add `--retry-minutes 120` to `claim`: it keeps trying about once a minute for up to 2 hours and stops once the grant arrives. Keep the terminal open; on a Mac the tool keeps the computer awake meanwhile.
 - All options: `node kfa.mjs --help --lang en`
 
 ### How much does it spend?
@@ -152,11 +152,12 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 ### Security and transparency
 
-- Keys and passwords are never sent to any server. The tool talks only to the FLOP RPC (`wss://testnet.flop.network`), FLOPScan, miner endpoints, the gateway model list, GitHub (the miner list operators shared) and, for `claim`, the faucet.
+- Keys and passwords are never sent to any server. The tool talks only to the FLOP RPC (`wss://testnet.flop.network`), FLOPScan, miner endpoints, the gateway model list, GitHub (the miner list operators shared) and, for `claim`, the faucet. On a Mac, while `claim --retry-minutes` runs, it starts macOS's own `caffeinate` so the computer does not sleep; it runs no other program.
 - Open code: `kfa.mjs` (commands and network), `lib.mjs` (pure logic), `test/` (simulated end-to-end tests: `npm test`).
 
 ## Sürüm notları / Release notes
 
+- **0.1.12** — Sabırlı mod dakikada bir dener (1 Aralık'ta hibe alanlar bu tempoyla aldı) ve en çok 180 dakika sürebilir; bağlantı koparsa, faucet'in cevabı belirsizse ya da kısa bir 429 gelirse durmaz, bekleyip devam eder. Faucet'in /chain bilgisi çalıştırma başına bir kez okunur (deneme başına tek istek). Mac'te uzun deneme sırasında bilgisayar uyumaz (caffeinate). Faucet'e ulaşılamazsa bunu açıkça yazar. / The patient mode tries about once a minute (the claims that landed on 1 Dec came at this pace) and can run for up to 180 minutes; a lost connection, an unclear answer or a short 429 no longer ends it. The faucet's /chain is read once per run (one request per try). On a Mac the computer stays awake during a long claim (caffeinate). An unreachable faucet is reported as such.
 - **0.1.11** — Sabırlı modda denemeler arası 30 sn (15 sn'de faucet 429 veriyordu); 429'da faucet bekleme süresi bildirirse o yazılır. / The patient mode waits 30 s between tries (15 s drew a 429); on a 429 the faucet's own wait time is shown when it sends one.
 - **0.1.10** — `claim --retry-minutes 15`: faucet meşgulse (kuyruk dolu) 15 dakika boyunca ~15 sn arayla, her seferinde yeni numarayla dener; hibe gelince ya da 429'da durur. Faucet'in meşgul açıklaması (ör. "kuyruk dolu") ekrana yazılır. / `claim --retry-minutes 15`: while the faucet is busy (queue full), keep trying every ~15 s for 15 minutes with a new nonce each time; it stops on a grant or a 429. The faucet's busy reason (e.g. "queue full") is shown.
 - **0.1.9** — Faucet talep numarası (nonce) artık nanosaniye cinsinden (DID Studio gibi); 409 "Nonce already used" gelirse faucet'in istediği sınırın üstünde bir kez daha dener. "Meşgul" (faucet_busy) cevabında hiçbir şey ödenmemiştir; araç her denemede yeni bir numara kullanır (FLOP CLI 0.10.5 gibi). Ağa bağlanırken 60 sn bekler; bağlanamazsa anlaşılır bir mesaj verir. / The faucet claim nonce is now in nanoseconds (as DID Studio signs it); on 409 "Nonce already used" it tries once more above the faucet's floor. A busy answer (faucet_busy) pays nothing, and each try signs a new nonce (as FLOP CLI 0.10.5 does). It waits 60 s to connect to the network and says so plainly when it cannot.

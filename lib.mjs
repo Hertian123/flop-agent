@@ -282,7 +282,7 @@ Seçenekler:
   --claim                   spend: bakiye azalınca faucet'ten iste
   --allow-unproven          FLOPScan verisi olmayan ya da son 2 saatte ödeme almamış miner'ları da dene
   --all                     elenen miner'ları tek tek göster
-  --retry-minutes <dk>      claim: faucet meşgulse bu kadar dakika boyunca ~30 sn arayla dener (en çok 60)
+  --retry-minutes <dk>      claim: faucet meşgulse bu kadar dakika boyunca dakikada bir dener (en çok 180)
   --no-wait                 spend: takılan kanalın iadesini bekleme (sonra recover)
   --send                    recover: iadeyi gönder (yoksa yalnız gösterir)
   --wait                    recover: süre dolana kadar bekleyip iadeyi gönder
@@ -344,13 +344,18 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     claiming: "Faucet'ten agent hibesi isteniyor...",
     faucetBusy: "     Faucet meşgul (hiçbir şey ödenmedi); {sec} sn sonra yeni bir talep numarasıyla tekrar deneniyor ({attempt}/{max})...",
     faucetRetry: "     Faucet yanıt veremedi; {sec} sn sonra aynı istek tekrar gönderiliyor ({attempt}/{max})...",
-    faucetBusyFinal: "Faucet şu an meşgul ({detail}); hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 15 ekle.",
+    faucetBusyFinal: "Faucet şu an meşgul ({detail}); hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 120 ekle.",
     faucetBusyFinalPatient: "{n} denemede faucet'te yer açılmadı ({detail}); hiçbir şey ödenmedi. Birkaç saat sonra yeniden dene.",
-    claimingPatient: "Faucet'ten agent hibesi isteniyor; meşgulse {min} dakika boyunca ~30 sn arayla denenecek (durdurmak için Ctrl+C)...",
+    claimingPatient: "Faucet'ten agent hibesi isteniyor; meşgulse {min} dakika boyunca dakikada bir denenecek (durdurmak için Ctrl+C)...",
     claimPatientProgress: "     … {n}. deneme: faucet meşgul ({detail}); yaklaşık {left} dk daha denenecek...",
     queueFull: "kuyruk dolu",
     signingHeld: "Faucet şu an hibe imzalamıyor; hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır.",
     nonceRaised: "     Faucet daha büyük bir talep numarası istedi; yeni numarayla tekrar deneniyor...",
+    rateLimitedPause: "     Faucet çok sık istek uyarısı verdi (HTTP 429); {min} dakika bekleyip aynı talebi yeniden göndereceğim...",
+    faucetUnreachableRetry: "     Faucet'e ulaşılamadı ({detail}); {sec} sn sonra yeniden denenecek...",
+    faucetUnknownRetry: "     Faucet'in cevabı belirsiz ({detail}); aynı talep {sec} sn sonra yeniden gönderilecek (iki kez ödenmez)...",
+    claimUnreachable: "Faucet'e ulaşılamadı ({detail}); talep gitmedi, hiçbir şey ödenmedi. İnternet bağlantını kontrol et ve claim'i yeniden çalıştır.",
+    keepAwake: "     Mac bu deneme bitene kadar uykuya geçmeyecek; kapağı kapatma.",
     rpcUnreachable: "FLOP ağına bağlanılamadı ({rpc}): ağ şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.",
     faucetLimitedFor: "Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429, çok sık istek). {min} dakika sonra claim'i bir kez çalıştır; araç aynı talebi gönderir.",
     faucetLimited: "Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429, çok sık istek). 15–30 dakika bekle, sonra claim'i bir kez çalıştır; araç aynı talebi gönderir.",
@@ -438,7 +443,7 @@ Options:
   --claim                   spend: ask the faucet when the balance runs low
   --allow-unproven          also try miners with no FLOPScan data or no paid session in the last 2 hours
   --all                     show every skipped miner
-  --retry-minutes <min>     claim: while the faucet is busy, keep trying every ~30 s for this many minutes (at most 60)
+  --retry-minutes <min>     claim: while the faucet is busy, keep trying about once a minute for this many minutes (at most 180)
   --no-wait                 spend: do not wait to refund a stuck channel (run recover later)
   --send                    recover: submit (otherwise only shows)
   --wait                    recover: wait until refundable, then submit
@@ -500,13 +505,18 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     claiming: "Asking the faucet for the agent grant...",
     faucetBusy: "     The faucet is busy (nothing was paid); trying again with a new claim number in {sec} s ({attempt}/{max})...",
     faucetRetry: "     The faucet could not answer; sending the same request again in {sec} s ({attempt}/{max})...",
-    faucetBusyFinal: "The faucet is busy right now ({detail}); nothing was paid. Run claim again in a few hours, or add --retry-minutes 15 to the command to keep trying longer.",
+    faucetBusyFinal: "The faucet is busy right now ({detail}); nothing was paid. Run claim again in a few hours, or add --retry-minutes 120 to the command to keep trying longer.",
     faucetBusyFinalPatient: "No room at the faucet after {n} tries ({detail}); nothing was paid. Try again in a few hours.",
-    claimingPatient: "Asking the faucet for the agent grant; while it is busy, trying every ~30 s for {min} minutes (Ctrl+C stops)...",
+    claimingPatient: "Asking the faucet for the agent grant; while it is busy, trying about once a minute for {min} minutes (Ctrl+C stops)...",
     claimPatientProgress: "     … try {n}: the faucet is busy ({detail}); about {left} more minutes...",
     queueFull: "queue full",
     signingHeld: "The faucet is not signing grants right now; nothing was paid. Run claim again in a few hours.",
     nonceRaised: "     The faucet asked for a higher claim number; trying again with a new one...",
+    rateLimitedPause: "     The faucet asked us to slow down (HTTP 429); waiting {min} minutes, then sending the same request again...",
+    faucetUnreachableRetry: "     Could not reach the faucet ({detail}); trying again in {sec} s...",
+    faucetUnknownRetry: "     The faucet's answer is unclear ({detail}); sending the same request again in {sec} s (it is never paid twice)...",
+    claimUnreachable: "Could not reach the faucet ({detail}); the claim was not sent and nothing was paid. Check your internet connection and run claim again.",
+    keepAwake: "     The Mac will not sleep until this finishes; keep the lid open.",
     rpcUnreachable: "Could not connect to the FLOP network ({rpc}): it is very slow or not answering right now. Try again in a few minutes.",
     faucetLimitedFor: "The faucet briefly rate-limited this connection (HTTP 429, too many requests). Run claim once in {min} minutes; the tool sends the same request.",
     faucetLimited: "The faucet briefly rate-limited this connection (HTTP 429, too many requests). Wait 15–30 minutes, then run claim once; the tool sends the same request.",
@@ -608,6 +618,31 @@ const GROUP_ORDER = ["cap", "budget", "record", "busy", "not_ready", "unreachabl
 export function nextClaimNonce(nowMs, floor = 0n) {
   const ns = BigInt(Math.floor(nowMs)) * 1000000n;
   return (ns > floor ? ns : floor + 1n).toString();
+}
+
+/**
+ * A fetch that answers repeated GET requests for a faucet's /chain from the first good answer, for
+ * `ttlMs`. The SDK reads /chain before every claim; the answer (network and genesis) cannot change
+ * within a run, and every request counts toward the faucet's edge rate limit.
+ */
+export function chainCachingFetch(inner, ttlMs = 30 * 60e3, now = () => Date.now()) {
+  let hit = null;
+  return async (input, init) => {
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : String(input?.url ?? "");
+    const method = String(init?.method ?? (typeof input === "object" && input !== null && "method" in input ? input.method : "GET")).toUpperCase();
+    let key = null;
+    try {
+      const u = new URL(href);
+      if (method === "GET" && u.hostname.startsWith("faucet.") && u.pathname === "/chain") key = u.origin + u.pathname;
+    } catch { /* not a URL: pass it through */ }
+    if (key === null) return inner(input, init);
+    if (hit !== null && hit.key === key && now() - hit.at < ttlMs) {
+      return new Response(hit.body, { status: 200, headers: { "content-type": "application/json" } });
+    }
+    const res = await inner(input, init);
+    if (res.ok) hit = { key, at: now(), body: await res.clone().text() };
+    return res;
+  };
 }
 
 /** The floor in the faucet's 409 answer ("sign a nonce greater than N"), or null. */

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseFlop, formatFlop, parseArgs, positiveInt, extractMinerPairs, summarizeFlopscan, flopscanGate, exclusionReason, scoreMiner,
-  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT, summarizeSkipped, nextClaimNonce, nonceFloorFrom,
+  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT, summarizeSkipped, nextClaimNonce, nonceFloorFrom, chainCachingFetch,
 } from "../lib.mjs";
 
 const A = "5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU";
@@ -223,4 +223,30 @@ test("nextClaimNonce signs nanoseconds above the floor; nonceFloorFrom reads the
   assert.equal(nextClaimNonce(1796113892508, 1796054247993n), "1796113892508000000", "a millisecond floor is far below");
   assert.equal(nonceFloorFrom("Faucet request failed: HTTP 409 - Nonce already used; sign a nonce greater than 1795611691629000000"), 1795611691629000000n);
   assert.equal(nonceFloorFrom("Faucet busy"), null);
+});
+
+test("chainCachingFetch answers repeated faucet /chain reads once per TTL; everything else passes through", async () => {
+  const calls = [];
+  let clock = 0;
+  let chainStatus = 503;
+  const inner = async (input, init) => {
+    calls.push(`${init?.method ?? "GET"} ${input}`);
+    if (String(input).endsWith("/chain")) return new Response(JSON.stringify({ network: "testnet", genesisHash: "0x918a" }), { status: chainStatus });
+    return new Response("{}", { status: 200 });
+  };
+  const f = chainCachingFetch(inner, 60e3, () => clock);
+  const chain = "https://faucet.flop.network/chain";
+  assert.equal((await f(chain)).status, 503);
+  chainStatus = 200;
+  assert.deepEqual(await (await f(chain)).json(), { network: "testnet", genesisHash: "0x918a" }, "a failed read is not kept");
+  assert.deepEqual(await (await f(chain, { signal: AbortSignal.timeout(5000) })).json(), { network: "testnet", genesisHash: "0x918a" });
+  assert.equal(calls.filter((c) => c === `GET ${chain}`).length, 2, "the third read came from the cache");
+  await f("https://faucet.flop.network/v1/testnet/agent-claims", { method: "POST", body: "{}" });
+  await f("https://faucet.flop.network/v1/testnet/agent-claims", { method: "POST", body: "{}" });
+  await f("https://example.org/chain");
+  assert.equal(calls.filter((c) => c.startsWith("POST ")).length, 2, "claims always go out");
+  assert.equal(calls.filter((c) => c === "GET https://example.org/chain").length, 1, "other hosts pass through");
+  clock += 61e3;
+  await f(chain);
+  assert.equal(calls.filter((c) => c === `GET ${chain}`).length, 3, "read again after the TTL");
 });
