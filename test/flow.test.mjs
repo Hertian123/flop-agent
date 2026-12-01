@@ -624,14 +624,14 @@ test("claim --retry-minutes keeps asking a full queue with new nonces until a pl
   const full = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - The claim queue is full. This attempt did not reach the faucet.", retryAfterSeconds: 1 };
   const w = world({ faucet: [full, full, full, full, full, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
   const start = w.clock.ms;
-  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "2"]);
-  assert.match(out, /meşgulse 2 dakika boyunca ~15 sn arayla denenecek/);
-  assert.match(out, /… 1\. deneme: faucet meşgul \(kuyruk dolu\); yaklaşık 2 dk daha denenecek/);
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "3"]);
+  assert.match(out, /meşgulse 3 dakika boyunca ~30 sn arayla denenecek/);
+  assert.match(out, /… 1\. deneme: faucet meşgul \(kuyruk dolu\); yaklaşık 3 dk daha denenecek/);
   assert.match(out, /Faucet kabul etti: 10 FLOP \(işlem 0xok\)/);
   const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => BigInt(c[1]));
   assert.equal(nonces.length, 6);
   assert.ok(nonces.every((n, i) => i === 0 || n > nonces[i - 1]), "a new, higher nonce each time");
-  assert.equal(w.clock.ms - start, 5 * 15000, "15 s between tries");
+  assert.equal(w.clock.ms - start, 5 * 30000, "30 s between tries");
   assert.equal(journalOf().faucet, null);
 });
 
@@ -639,13 +639,13 @@ test("claim --retry-minutes stops at its deadline, and at once on a 429", async 
   const full = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - The claim queue is full. This attempt did not reach the faucet.", retryAfterSeconds: 1 };
   const w = world({ faucet: Array(10).fill(full) });
   const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "1"]);
-  assert.match(out, /5 denemede faucet'te yer açılmadı \(kuyruk dolu\); hiçbir şey ödenmedi/);
-  assert.equal(w.calls.filter((c) => c[0] === "claim").length, 5);
+  assert.match(out, /3 denemede faucet'te yer açılmadı \(kuyruk dolu\); hiçbir şey ödenmedi/);
+  assert.equal(w.calls.filter((c) => c[0] === "claim").length, 3);
   assert.equal(journalOf().faucet, null);
-  const limited = { success: false, outcome: "refused", status: 429, error: "Faucet request failed: HTTP 429 - Too Many Requests" };
+  const limited = { success: false, outcome: "refused", status: 429, error: "Faucet request failed: HTTP 429 - Too Many Requests", retryAfterSeconds: 600 };
   const w2 = world({ faucet: [full, limited, full] });
   const second = await run(w2, ["claim", "--keystore", keystore, "--retry-minutes", "5"]);
-  assert.match(second.out, /Faucet bu internet bağlantısını kısa süreliğine sınırladı \(HTTP 429/);
+  assert.match(second.out, /Faucet bu internet bağlantısını kısa süreliğine sınırladı \(HTTP 429, çok sık istek\)\. 10 dakika sonra claim'i bir kez çalıştır/);
   assert.equal(w2.calls.filter((c) => c[0] === "claim").length, 2, "no retry into a rate limit");
   assert.notEqual(journalOf().faucet, null, "the nonce is kept");
   const bad = await run(w2, ["claim", "--keystore", keystore, "--retry-minutes", "0"]);

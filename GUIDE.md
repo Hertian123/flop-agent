@@ -1,7 +1,7 @@
 # Free FLOP Testnet Farming – Full Agent Guide
 
 KriptoliaTR · Earning on the FLOP testnet as an agent with Kriptolia FLOP Agent, end to end.
-Last updated: 30 November 2026 · tool version 0.1.10 · [Türkçe rehber](REHBER.md)
+Last updated: 30 November 2026 · tool version 0.1.11 · [Türkçe rehber](REHBER.md)
 
 ## What are we doing?
 
@@ -118,7 +118,7 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
 - If the faucet is busy, the tool tries again a few times by itself, each time with a new claim number. Nothing is ever paid twice.
 - If you would rather not use a terminal, you can make the same claim in step 3 of DID Studio. Use one of the two routes.
 
-If the faucet stays busy, use the patient mode. The tool keeps trying every ~15 seconds for 15 minutes and stops once the grant arrives; Ctrl+C stops it early:
+If the faucet stays busy, use the patient mode. The tool keeps trying every ~30 seconds for 15 minutes and stops once the grant arrives; Ctrl+C stops it early:
 
 ```
 node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 15 --lang en

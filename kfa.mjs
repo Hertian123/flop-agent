@@ -20,7 +20,7 @@ import {
   parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.10";
+export const VERSION = "0.1.11";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -33,7 +33,7 @@ const STALL_BLOCKS = 300n;
 const FLOPSCAN_CACHE_MS = 30 * 60e3;
 const MINIMUM_MEMORY_MS = 24 * 3600e3;
 const FAUCET_ATTEMPTS = 4;
-const CLAIM_SPACING_SECONDS = 15; // --retry-minutes: about 8 faucet requests a minute (the SDK reads /chain before each claim)
+const CLAIM_SPACING_SECONDS = 30; // --retry-minutes: about 4 faucet requests a minute (the SDK reads /chain before each claim); 15 s drew a 429
 const MAX_RETRY_MINUTES = 60;
 const MAX_FINALITY_LAG = 30n;
 const PENDING = ["prepared", "failed", "settling"];
@@ -787,7 +787,8 @@ async function claimGrant(pair, journal, t, retryMinutes = 0) {
     return true;
   }
   if (isRateLimited(r)) {
-    log(t("faucetLimited"));
+    const after = Number(r.retryAfterSeconds ?? 0);
+    log(after >= 60 ? t("faucetLimitedFor", { min: Math.ceil(after / 60) }) : t("faucetLimited"));
     return false; // the request never reached the faucet: keep its nonce
   }
   if (isFaucetBusy(r) || r.reason === "signing_held") {

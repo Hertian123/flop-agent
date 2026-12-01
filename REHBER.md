@@ -1,7 +1,7 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.10 · [English guide](GUIDE.md)
+Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.11 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 
@@ -118,7 +118,7 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
 - Faucet meşgulse araç kendisi birkaç kez dener, her seferinde yeni bir talep numarasıyla. Hiçbir şey iki kez ödenmez.
 - Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
 
-Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 15 dakika boyunca ~15 saniyede bir dener ve hibe gelince durur; erken durdurmak için Ctrl+C:
+Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 15 dakika boyunca ~30 saniyede bir dener ve hibe gelince durur; erken durdurmak için Ctrl+C:
 
 ```
 node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 15
