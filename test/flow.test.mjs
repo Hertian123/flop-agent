@@ -596,16 +596,49 @@ test("spend: a payment that never lands is refunded at the deadline", async () =
   assert.deepEqual(journalOf().channels.map((c) => c.status), ["refunded"]);
 });
 
-test("claim: a busy faucet gets the same request again until it answers", async () => {
-  const busy = { success: false, outcome: "unknown", status: 503, error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
+test("claim: a busy faucet is tried again with a higher nonce each time", async () => {
+  const busy = { success: false, outcome: "refused", status: 503, reason: "faucet_busy", error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
   const w = world({ faucet: [busy, busy, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
   const { out } = await run(w, ["claim", "--keystore", keystore]);
-  assert.equal((out.match(/Faucet meşgul; 20 sn sonra aynı istek tekrar gönderiliyor \(\d\/4\)/g) ?? []).length, 2);
+  assert.equal((out.match(/Faucet meşgul \(hiçbir şey ödenmedi\); 20 sn sonra yeni bir talep numarasıyla tekrar deneniyor \(\d\/4\)/g) ?? []).length, 2);
   assert.match(out, /Faucet kabul etti: 10 FLOP \(işlem 0xok\)/);
-  const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => c[1]);
+  const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => BigInt(c[1]));
   assert.equal(nonces.length, 3);
-  assert.equal(new Set(nonces).size, 1, "always the same nonce");
+  assert.ok(nonces[0] < nonces[1] && nonces[1] < nonces[2], "each try signs a higher nonce");
+  assert.equal(String(nonces[0]).length, 19, "nanosecond nonce, like DID Studio");
   assert.equal(journalOf().faucet, null);
+});
+
+test("claim: a faucet busy to the end pays nothing and keeps no nonce", async () => {
+  const busy = { success: false, outcome: "unknown", status: 503, error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
+  const w = world({ faucet: [busy, busy, busy, busy] });
+  const { out } = await run(w, ["claim", "--keystore", keystore]);
+  assert.match(out, /Faucet şu an meşgul; hiçbir şey ödenmedi\. Birkaç saat sonra claim'i yeniden çalıştır/);
+  const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => c[1]);
+  assert.equal(nonces.length, 4);
+  assert.equal(new Set(nonces).size, 4);
+  assert.equal(journalOf().faucet, null, "the next claim signs a new nonce");
+});
+
+test("claim: a nonce below the address's previous one is raised once and retried", async () => {
+  const reused = { success: false, outcome: "refused", status: 409, reason: "nonce_reused", error: "Faucet request failed: HTTP 409 - Nonce already used; sign a nonce greater than 9795611691629000000" };
+  const w = world({ faucet: [reused, { success: true, outcome: "accepted", amount: 10, txHash: "0xok" }] });
+  const { out } = await run(w, ["claim", "--keystore", keystore]);
+  assert.match(out, /Faucet daha büyük bir talep numarası istedi/);
+  assert.match(out, /Faucet kabul etti: 10 FLOP/);
+  const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => c[1]);
+  assert.deepEqual(nonces.slice(1), ["9795611691629000001"]);
+});
+
+test("an unreachable RPC gets a plain message", async () => {
+  const w = world();
+  w.deps.sdk = { ...w.deps.sdk, FlopClient: { createWithKeypair: async () => {
+    throw new Error("RPC unreachable: could not connect to wss://testnet.flop.network: RPC unreachable: connection to wss://testnet.flop.network timed out after 60 seconds");
+  } } };
+  const { code, out } = await run(w, ["status", "--keystore", keystore]);
+  assert.equal(code, 1);
+  assert.match(out, /Hata: FLOP ağına bağlanılamadı \(wss:\/\/testnet\.flop\.network\): ağ şu an çok yavaş/);
+  assert.equal(process.env.FLOP_RPC_TIMEOUT_MS, "60000");
 });
 
 test("claim: a rate-limited faucet (429 page) keeps the request for later and prints no HTML", async () => {

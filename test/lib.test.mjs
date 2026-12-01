@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseFlop, formatFlop, parseArgs, positiveInt, extractMinerPairs, summarizeFlopscan, flopscanGate, exclusionReason, scoreMiner,
-  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT, summarizeSkipped,
+  rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, parseMinimumEscrow, unknownOptions, UNIT, summarizeSkipped, nextClaimNonce, nonceFloorFrom,
 } from "../lib.mjs";
 
 const A = "5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU";
@@ -215,4 +215,12 @@ test("summarizeSkipped groups reasons, most common first", () => {
     "mostly_refunded:1/1", "blacklisted", "no_flopscan"].map((reason) => ({ reason }));
   assert.deepEqual(summarizeSkipped(skipped), [["unreachable", 3], ["cap", 2], ["record", 1], ["not_ready", 1], ["no_data", 1], ["other", 1]]);
   assert.deepEqual(summarizeSkipped([]), []);
+});
+
+test("nextClaimNonce signs nanoseconds above the floor; nonceFloorFrom reads the 409 answer", () => {
+  assert.equal(nextClaimNonce(1796113892508), "1796113892508000000");
+  assert.equal(nextClaimNonce(1796113892508, 1796113892508000000n), "1796113892508000001");
+  assert.equal(nextClaimNonce(1796113892508, 1796054247993n), "1796113892508000000", "a millisecond floor is far below");
+  assert.equal(nonceFloorFrom("Faucet request failed: HTTP 409 - Nonce already used; sign a nonce greater than 1795611691629000000"), 1795611691629000000n);
+  assert.equal(nonceFloorFrom("Faucet busy"), null);
 });

@@ -17,10 +17,10 @@ import * as sdk from "@flop-labs/sdk";
 import {
   TESTNET_GENESIS, PROMPTS, parseFlop, formatFlop, maxBig, minBig, parseArgs, positiveInt, extractMinerPairs,
   summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, summarizeSkipped,
-  parseMinimumEscrow, unknownOptions,
+  parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.8";
+export const VERSION = "0.1.9";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -721,36 +721,58 @@ function faucetDetail(r) {
   return text === "" ? "-" : text.slice(0, 300);
 }
 
+const isRateLimited = (r) => r.status === 429 || /HTTP 429/.test(`${r.error ?? ""} ${r.reason ?? ""}`);
+const isFaucetBusy = (r) => r.reason === "faucet_busy" || /faucet busy/i.test(String(r.error ?? ""));
+const isNonceReused = (r) => r.status === 409 || r.reason === "nonce_reused" || /nonce already used/i.test(String(r.error ?? ""));
+
 async function claimGrant(pair, journal, t) {
-  const nonce = journal.data.faucet?.nonce ?? String(deps.now());
-  journal.data.faucet = { nonce, at: isoNow() };
-  journal.save();
-  log(t("claiming"));
-  // A busy faucet asks for the same request again; the nonce makes a repeat safe (never a second grant).
-  // Repeats are slow on purpose: the faucet sits behind a rate limit that answers 429 to quick ones.
+  // A saved nonce belongs to a claim whose outcome was unknown: it is repeated as it is (never paid twice).
+  let nonce = journal.data.faucet?.nonce ?? nextClaimNonce(deps.now());
+  let raised = false;
+  let attempt = 1;
   let r;
-  for (let attempt = 1; ; attempt++) {
+  log(t("claiming"));
+  for (;;) {
+    journal.data.faucet = { nonce, at: isoNow() };
+    journal.save();
     r = await deps.sdk.claimTestnetAgentFunds(pair.address, { nonce, sign: (message) => pair.sign(message), timeout: 90000 });
-    const text = `${r.error ?? ""} ${r.reason ?? ""}`;
-    if (r.success === true || r.status === 429 || /HTTP 429/.test(text)) break;
-    const busy = r.status === 503 || /busy|retry with the same nonce/i.test(text);
-    if (busy === false || attempt >= FAUCET_ATTEMPTS) break;
+    if (r.success === true || isRateLimited(r)) break;
+    if (isNonceReused(r) && raised === false) {
+      // The faucet wants a nonce above the address's previous one (DID Studio signs nanosecond nonces).
+      raised = true;
+      nonce = nextClaimNonce(deps.now(), nonceFloorFrom(r.error) ?? BigInt(nonce));
+      log(t("nonceRaised"));
+      continue;
+    }
+    // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
+    // signs a higher one (FLOP CLI 0.10.5). Any other server error repeats the same request.
+    const busy = isFaucetBusy(r);
+    const again = busy || (r.outcome === "unknown" && (r.status ?? 0) >= 500);
+    if (again === false || attempt >= FAUCET_ATTEMPTS) break;
+    // Repeats are slow on purpose: the faucet sits behind a rate limit that answers 429 to quick ones.
     const wait = Math.min(60, Math.max(20, Number(r.retryAfterSeconds ?? 20)));
-    log(t("faucetBusy", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
+    log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
     await deps.sleep(wait * 1000);
+    if (busy) nonce = nextClaimNonce(deps.now(), BigInt(nonce));
+    attempt++;
   }
-  if (r.success) {
+  if (r.success === true) {
     journal.data.faucet = null;
     journal.save();
     log(t("claimOk", { amount: r.amount ?? "?", tx: r.txHash ?? "?" }));
     return true;
   }
-  const text = `${r.error ?? ""} ${r.reason ?? ""}`;
-  if (r.status === 429 || /HTTP 429/.test(text)) {
+  if (isRateLimited(r)) {
     log(t("faucetLimited"));
     return false; // the request never reached the faucet: keep its nonce
   }
-  if (r.outcome === "unknown" || (r.status ?? 0) >= 500 || /busy|retry with the same nonce/i.test(text)) {
+  if (isFaucetBusy(r) || r.reason === "signing_held") {
+    journal.data.faucet = null; // refused and nothing paid: the next claim signs a new nonce
+    journal.save();
+    log(t(r.reason === "signing_held" ? "signingHeld" : "faucetBusyFinal"));
+    return false;
+  }
+  if (r.outcome === "unknown") {
     log(t("claimUnknown", { nonce, detail: faucetDetail(r) }));
     return false;
   }
@@ -1056,6 +1078,8 @@ async function cmdSpend(opts, t, lang) {
 // ---------- main ----------
 
 export async function main(argv) {
+  // The public RPC can be slow to answer; the SDK's own connect timeout is 10 s.
+  if (process.env.FLOP_RPC_TIMEOUT_MS === undefined) process.env.FLOP_RPC_TIMEOUT_MS = "60000";
   const { command, opts, rest } = parseArgs(argv);
   const lang = opts.lang === "en" ? "en" : "tr";
   const t = makeT(lang);
@@ -1087,7 +1111,8 @@ export async function main(argv) {
     }
     return 0;
   } catch (error) {
-    console.error(`${t("errorPrefix")}${error?.message ?? error}`);
+    const message = String(error?.message ?? error);
+    console.error(`${t("errorPrefix")}${/RPC unreachable/i.test(message) ? t("rpcUnreachable", { rpc: opts.rpc }) : message}`);
     return 1;
   }
 }

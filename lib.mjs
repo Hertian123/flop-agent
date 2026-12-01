@@ -341,11 +341,16 @@ Parola sorulduğunda yazarken görünmez (ya da FLOP_KEY_PASSWORD ortam değişk
     lowBalance: "Bakiye yetersiz: {free} FLOP; bir oturum için ~{need} FLOP gerekir. Faucet için: --claim",
     budgetDone: "Bütçe doldu: {spent} / {budget} FLOP.",
     claiming: "Faucet'ten agent hibesi isteniyor...",
-    faucetBusy: "     Faucet meşgul; {sec} sn sonra aynı istek tekrar gönderiliyor ({attempt}/{max})...",
+    faucetBusy: "     Faucet meşgul (hiçbir şey ödenmedi); {sec} sn sonra yeni bir talep numarasıyla tekrar deneniyor ({attempt}/{max})...",
+    faucetRetry: "     Faucet yanıt veremedi; {sec} sn sonra aynı istek tekrar gönderiliyor ({attempt}/{max})...",
+    faucetBusyFinal: "Faucet şu an meşgul; hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır; araç yeni bir talep numarası kullanır.",
+    signingHeld: "Faucet şu an hibe imzalamıyor; hiçbir şey ödenmedi. Birkaç saat sonra claim'i yeniden çalıştır.",
+    nonceRaised: "     Faucet daha büyük bir talep numarası istedi; yeni numarayla tekrar deneniyor...",
+    rpcUnreachable: "FLOP ağına bağlanılamadı ({rpc}): ağ şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.",
     faucetLimited: "Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429, çok sık istek). 15–30 dakika bekle, sonra claim'i bir kez çalıştır; araç aynı talebi gönderir.",
     claimOk: "Faucet kabul etti: {amount} FLOP (işlem {tx})",
     claimFail: "Faucet vermedi: {error}",
-    claimUnknown: "Faucet sonucu belirsiz ({detail}). Aynı istek (nonce {nonce}) bir sonraki claim'de tekrar gönderilir; birkaç dakika sonra claim'i yeniden çalıştır.",
+    claimUnknown: "Faucet sonucu belirsiz ({detail}). Aynı istek (nonce {nonce}) bir sonraki claim'de tekrar gönderilir; birkaç saat sonra claim'i yeniden çalıştır.",
     tooManyFails: "Üst üste {n} oturum olmadı; durduruluyor.",
     summary: "Özet: {ok} oturum tamam, {fail} olmadı. Miner'lara ödenen: {spent} FLOP. Bakiye: {before} → {after} FLOP.",
     recoverNone: "Bekleyen kanal yok.",
@@ -486,11 +491,16 @@ The password prompt hides what you type (or use the FLOP_KEY_PASSWORD environmen
     lowBalance: "Balance too low: {free} FLOP; one session needs ~{need} FLOP. For the faucet: --claim",
     budgetDone: "Budget reached: {spent} / {budget} FLOP.",
     claiming: "Asking the faucet for the agent grant...",
-    faucetBusy: "     The faucet is busy; sending the same request again in {sec} s ({attempt}/{max})...",
+    faucetBusy: "     The faucet is busy (nothing was paid); trying again with a new claim number in {sec} s ({attempt}/{max})...",
+    faucetRetry: "     The faucet could not answer; sending the same request again in {sec} s ({attempt}/{max})...",
+    faucetBusyFinal: "The faucet is busy right now; nothing was paid. Run claim again in a few hours; the tool uses a new claim number.",
+    signingHeld: "The faucet is not signing grants right now; nothing was paid. Run claim again in a few hours.",
+    nonceRaised: "     The faucet asked for a higher claim number; trying again with a new one...",
+    rpcUnreachable: "Could not connect to the FLOP network ({rpc}): it is very slow or not answering right now. Try again in a few minutes.",
     faucetLimited: "The faucet briefly rate-limited this connection (HTTP 429, too many requests). Wait 15–30 minutes, then run claim once; the tool sends the same request.",
     claimOk: "Faucet accepted: {amount} FLOP (tx {tx})",
     claimFail: "Faucet refused: {error}",
-    claimUnknown: "Faucet outcome unknown ({detail}). The same request (nonce {nonce}) is sent again on the next claim; run claim again in a few minutes.",
+    claimUnknown: "Faucet outcome unknown ({detail}). The same request (nonce {nonce}) is sent again on the next claim; run claim again in a few hours.",
     tooManyFails: "{n} failed sessions in a row; stopping.",
     summary: "Summary: {ok} sessions done, {fail} failed. Paid to miners: {spent} FLOP. Balance: {before} → {after} FLOP.",
     recoverNone: "No pending channel.",
@@ -577,6 +587,22 @@ const REASON_GROUPS = {
   other_model: "model", no_model: "model",
 };
 const GROUP_ORDER = ["cap", "budget", "record", "busy", "not_ready", "unreachable", "no_data", "model", "other"];
+
+/**
+ * A faucet claim nonce: the nanosecond clock, as DID Studio signs it, and above `floor` (the address's
+ * previous nonce). The faucet wants each claim's nonce above the previous one, so a millisecond nonce
+ * after a DID Studio claim is refused as already used.
+ */
+export function nextClaimNonce(nowMs, floor = 0n) {
+  const ns = BigInt(Math.floor(nowMs)) * 1000000n;
+  return (ns > floor ? ns : floor + 1n).toString();
+}
+
+/** The floor in the faucet's 409 answer ("sign a nonce greater than N"), or null. */
+export function nonceFloorFrom(text) {
+  const m = /greater than (\d{1,19})\b/i.exec(String(text ?? ""));
+  return m === null ? null : BigInt(m[1]);
+}
 
 /** Skipped miners counted by kind of reason, most common first: [[group, count], ...]. */
 export function summarizeSkipped(skipped) {

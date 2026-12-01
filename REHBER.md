@@ -1,7 +1,7 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.8 · [English guide](GUIDE.md)
+Son güncelleme: 30 Kasım 2026 · araç sürümü 0.1.9 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 
@@ -115,7 +115,7 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
 
 - DID parolanı sorar; yazarken ekranda hiçbir şey görünmez (normal), yazıp Enter'a bas.
 - İlk talepte 1 FLOP gelir. Sonraki talep en erken 24 saat sonra yapılabilir ve 10 FLOP verir; şartı, arada bağımsız bir miner'la ücretli bir oturum tamamlamış olman (ödeme kesinleşmiş olmalı). Cüzdan başına 24 saatte en çok 10 FLOP, aynı internet bağlantısından 24 saatte en çok 3 talep.
-- Faucet meşgulse araç aynı talebi kendisi birkaç kez tekrar gönderir; çift hibe olmaz.
+- Faucet meşgulse araç kendisi birkaç kez dener, her seferinde yeni bir talep numarasıyla. Hiçbir şey iki kez ödenmez.
 - Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
 
 ## 4. Miner'lara bak (isteğe bağlı, para harcamaz)
@@ -233,8 +233,9 @@ Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`
 - **"İade için bekleniyor"**: miner yanıt vermedi; araç süre dolunca parayı geri alır. Pencereyi kapatma.
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: araç kanalı izler; miner öderse oturum sayılır, ödemezse para iade edilir.
 - **"Faucet vermedi"**: 24 saat dolmamış ya da önceki hibeden sonra henüz ücretli bir oturum tamamlanmamış olabilir. Bir oturum tamamla ve önceki hibeden 24 saat geçmesini bekle.
-- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). Talebin kayıtlı. Birkaç saat sonra `claim`'i tekrar çalıştır; araç aynı talebi gönderir, çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
+- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). "Meşgul" cevabında hiçbir şey ödenmemiştir; araç birkaç kez yeni bir talep numarasıyla dener, olmazsa birkaç saat sonra `claim`'i tekrar çalıştır. "Belirsiz" cevabında talebin kayıtlı kalır ve bir sonraki `claim`'de aynen gönderilir. İki durumda da çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
 - **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır.
+- **"FLOP ağına bağlanılamadı"**: FLOP'un herkese açık bağlantı noktası şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.
 - **"Cüzdan dosyası bulunamadı"**: komuttaki `flop-wallet-XXXX.json` yerine kendi dosyanın adını yazmamış olabilirsin. En kolayı: dosyayı terminal penceresine sürükleyip bırak.
 - **"Bu dosya bir FLOP cüzdan dosyası değil"**: büyük ihtimalle yedek dosyasını (`technocore-identity-….json`) verdin. DID Studio'nun 2. adımındaki **Cüzdan dosyasını indir** ile gelen `flop-wallet-….json` dosyasını kullan.
 - **"Cüzdan açılamadı"**: parola yanlış ya da dosya bozuk. DID parolanı kullan.
