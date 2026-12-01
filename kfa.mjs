@@ -21,7 +21,7 @@ import {
   parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom, chainCachingFetch,
 } from "./lib.mjs";
 
-export const VERSION = "0.1.12";
+export const VERSION = "0.1.13";
 const RPC_DEFAULT = "wss://testnet.flop.network";
 const FLOPSCAN = "https://testnet.flopscan.io";
 const GATEWAY = "https://gateway.testnet.flop.network";
@@ -739,6 +739,17 @@ function busyDetail(t, r) {
   return /<html|<!doctype/i.test(text) ? `HTTP ${r.status ?? "?"}` : text.slice(0, 90);
 }
 const isNonceReused = (r) => r.status === 409 || r.reason === "nonce_reused" || /nonce already used/i.test(String(r.error ?? ""));
+/** Refusals the faucet means, whatever their HTTP status (they can come as a 429): retrying does not help. */
+const CAP_REASONS = ["agent_daily_cap", "daily_cap", "agent_spend_missing"];
+const capReason = (r) => (CAP_REASONS.includes(r.reason) ? r.reason : null);
+/** HTTP 403 in front of the faucet (Cloudflare error 1010, "browser_signature_banned"): the claim never got there. */
+const isBlocked = (r) => r.success !== true && (r.status === 403 || /HTTP 403\b/.test(String(r.error ?? "")));
+/** A faucet time (ISO) on the user's own clock and in their language; else now + Retry-After; else "?". */
+function whenText(iso, retryAfterSeconds, t) {
+  let d = new Date(String(iso ?? ""));
+  if (Number.isNaN(d.getTime()) && Number(retryAfterSeconds) > 0) d = new Date(deps.now() + Number(retryAfterSeconds) * 1000);
+  return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString(t("locale"), { dateStyle: "short", timeStyle: "short" });
+}
 /** No answer came back: the connection failed before the claim was sent. Our own checks do not count. */
 const isNoAnswer = (r) => r.success !== true && r.outcome === "refused" && r.status === undefined
   && /nonce must be|signature must be|expected a Testnet faucet/i.test(String(r.error ?? "")) === false;
@@ -783,6 +794,9 @@ async function claimGrant(pair, journal, t, retryMinutes = 0) {
         log(t("nonceRaised"));
         continue;
       }
+      // This wallet's 24-hour cap, the shared daily cap, no settled spend since the last grant, or a block at the
+      // edge (403): none of them passes by retrying, so stop now in either mode.
+      if (capReason(r) !== null || isBlocked(r)) break;
       // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
       // signs a higher one (flop.network/llms.txt, CLI 0.10.5). Anything else repeats the same request.
       const limited = isRateLimited(r);
@@ -826,6 +840,26 @@ async function claimGrant(pair, journal, t, retryMinutes = 0) {
     journal.save();
     log(t("claimOk", { amount: r.amount ?? "?", tx: r.txHash ?? "?" }));
     return true;
+  }
+  const cap = capReason(r);
+  if (cap !== null) {
+    // daily_cap: wait, then repeat the same nonce (flop.network/llms.txt). The others start afresh next time.
+    if (cap !== "daily_cap") {
+      journal.data.faucet = null;
+      journal.save();
+    }
+    if (cap === "agent_spend_missing") log(t("needFinalSpend"));
+    else if (cap === "daily_cap") log(t("faucetDailyCap", { at: whenText(r.nextFreeAt, r.retryAfterSeconds, t) }));
+    else log(t("walletCap", { at: whenText(r.nextEligibleAt, r.retryAfterSeconds, t) }));
+    return false;
+  }
+  if (isBlocked(r)) {
+    if (r.reason !== undefined) {
+      journal.data.faucet = null;
+      journal.save();
+    }
+    log(t("faucetBlocked", { detail: faucetDetail(r) }));
+    return false;
   }
   if (isRateLimited(r)) {
     const after = Number(r.retryAfterSeconds ?? 0);
@@ -879,8 +913,10 @@ function settings(opts, t) {
 }
 
 function journalSummary(journal) {
-  const settled = journal.data.channels.filter((c) => c.status === "settled" || c.status === "settling");
-  return { settled: settled.length, open: pendingEntries(journal).length, spent: settled.reduce((s, c) => s + BigInt(c.escrow), 0n) };
+  // A "settling" payment (the miner did not co-sign the close) counts only once it is finalized.
+  const settled = journal.data.channels.filter((c) => c.status === "settled");
+  const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+  return { settled: settled.length, settling, open: pendingEntries(journal).length, spent: settled.reduce((s, c) => s + BigInt(c.escrow), 0n) };
 }
 
 function actionText(t, plan) {
@@ -924,6 +960,7 @@ async function cmdStatus(opts, t) {
     log(t("balance", { free: formatFlop(await freeBalance(client.api, pair.address)) }));
     const s = journalSummary(journal);
     log(t("journal", { settled: s.settled, spent: formatFlop(s.spent), open: s.open }));
+    if (s.settling > 0) log(t("spendNotFinal", { n: s.settling }));
     for (const e of pendingEntries(journal)) {
       log(t("pendingRow", { channel: e.channelId, status: e.status, host: hostOf(e.endpoint), at: e.createdAt }));
     }
@@ -939,6 +976,17 @@ async function cmdClaim(opts, t) {
     throw new Error(t("badInt", { name: "--retry-minutes", value: String(opts["retry-minutes"]) }));
   }
   await withWallet(opts, t, async (client, pair, journal) => {
+    // The 10 FLOP refill needs a settled payment to a miner since the last grant. A session whose miner did not
+    // co-sign the close ends in "settling" and counts once finalized, so pending channels are handled first.
+    for (const entry of pendingEntries(journal)) {
+      try {
+        await recoverOnce(client, journal, entry, true, t);
+      } catch {
+        // Left for `recover`.
+      }
+    }
+    const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+    if (settling > 0) log(t("spendNotFinal", { n: settling }));
     const before = await freeBalance(client.api, pair.address);
     if (await claimGrant(pair, journal, t, retryMinutes)) {
       await deps.sdk.waitForAvailableBalance(client.api, pair.address, Number(formatFlop(before)) + 0.5, 120000);
@@ -1145,6 +1193,8 @@ async function cmdSpend(opts, t, lang) {
     }
     const endBalance = await freeBalance(client.api, pair.address);
     log(t("summary", { ok: settled, fail: failed, spent: formatFlop(spent, 4), before: formatFlop(startBalance, 4), after: formatFlop(endBalance, 4) }));
+    const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+    if (settling > 0) log(t("spendNotFinal", { n: settling }));
   });
 }
 

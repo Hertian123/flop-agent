@@ -1,7 +1,7 @@
 # Ücretsiz FLOP Testnet Kasma – Agent Full Rehber
 
 KriptoliaTR · Kriptolia FLOP Agent ile FLOP testnet'inde agent olarak puan toplama, baştan sona.
-Son güncelleme: 1 Aralık 2026 · araç sürümü 0.1.12 · [English guide](GUIDE.md)
+Son güncelleme: 1 Aralık 2026 · araç sürümü 0.1.13 · [English guide](GUIDE.md)
 
 ## Ne yapıyoruz?
 
@@ -118,10 +118,10 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json
 - Faucet meşgulse araç kendisi birkaç kez dener, her seferinde yeni bir talep numarasıyla. Hiçbir şey iki kez ödenmez.
 - Terminal kullanmak istemezsen aynı talebi DID Studio'nun 3. adımından da yapabilirsin. İki yoldan birini kullan.
 
-Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 2 saate kadar dakikada bir dener ve hibe gelince kendisi durur; erken durdurmak için Ctrl+C. Terminal penceresini kapatma. Mac'te araç bilgisayarı uyanık tutar (kapağı kapatma); Windows'ta bilgisayar fişe takılı kalsın ve uykuya geçmesin:
+Faucet uzun süre "meşgul" diyorsa sabırlı modu kullan. Araç 3 saate kadar dakikada bir dener ve hibe gelince kendisi durur; erken durdurmak için Ctrl+C. Terminal penceresini kapatma. Mac'te araç bilgisayarı uyanık tutar (kapağı kapatma); Windows'ta bilgisayar fişe takılı kalsın ve uykuya geçmesin:
 
 ```
-node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 120
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 180
 ```
 
 ## 4. Miner'lara bak (isteğe bağlı, para harcamaz)
@@ -153,6 +153,11 @@ node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.
 ```
 
 Günlük rutin: her gün bir kez `claim` (10 FLOP), sonra `spend`. İki talep arasında 24 saat olmalı; erken denersen faucet vermez, 24 saat dolunca tekrar dene.
+
+10 FLOP gelmiyorsa sırayla bak:
+1. Önceki hibeden bu yana 24 saat geçti mi? Geçmediyse araç bir sonraki talep saatini senin saatinle yazar.
+2. Önceki hibeden sonra bir oturumun ödemesi kesinleşti mi? `status` ödemesi henüz kesinleşmemiş oturumları ayrıca gösterir; `claim` süre dolunca onları kendisi kesinleştirir.
+3. Faucet meşgul mü? O zaman sabırlı modu kullan (3. adım).
 
 ## 7. Ayarları kendine göre değiştir
 
@@ -218,6 +223,7 @@ node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.
 - Kasım 2026 sonunda miner'ların çoğu oturum başına en az 0,9–3 FLOP istiyor. 1 FLOP sınırıyla yeterince miner var. Daha az ödemek istersen uygun miner sayısı düşer; `miners` sana en ucuzunu ve gereken sınırı söyler.
 - Araç miner'ın istediğinden fazlasını ödemez ve senin sınırını aşmaz.
 - İşlem ücretleri bütçeye dahil değildir: oturum başına ~0,01 FLOP; takılan bir kanalın iadesi ayrıca ~0,02 FLOP.
+- Bir oturuma ödediğin tutarın ~%85'i miner'a, kalanı ağın validator ve denetim ücretlerine gider. Araç özette ödediğin tutarın tamamını "Harcanan" diye gösterir.
 
 ## 8. Durum ve kurtarma
 
@@ -226,7 +232,7 @@ node kfa.mjs status  --keystore ~/Downloads/flop-wallet-XXXX.json
 node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 ```
 
-- `status`: bakiye, tamamlanan oturumlar, bekleyen kanallar.
+- `status`: bakiye, tamamlanan oturumlar, ödemesi henüz kesinleşmemiş oturumlar, bekleyen kanallar.
 - `recover --wait`: pencereyi erken kapattıysan bekleyen kanalı izler, süresi dolunca parayı geri alır.
 
 Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`~/.kriptolia-flop-agent`), böylece hiçbir kanal unutulmaz. Bu klasörü paylaşma.
@@ -239,10 +245,16 @@ Araç her kanalı açmadan önce bilgisayarındaki bir kayıt defterine yazar (`
 - **"İade için bekleniyor"**: miner yanıt vermedi; araç süre dolunca parayı geri alır. Pencereyi kapatma.
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: araç kanalı izler; miner öderse oturum sayılır, ödemezse para iade edilir.
 - **"Faucet vermedi"**: 24 saat dolmamış ya da önceki hibeden sonra henüz ücretli bir oturum tamamlanmamış olabilir. Bir oturum tamamla ve önceki hibeden 24 saat geçmesini bekle.
-- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). "Meşgul" cevabında hiçbir şey ödenmemiştir (faucet'in kuyruğu dolu); araç birkaç kez yeni bir talep numarasıyla dener. Daha uzun denemesi için komutun sonuna `--retry-minutes 120` ekle (3. adım): 2 saate kadar dakikada bir dener. Olmazsa birkaç saat sonra tekrar dene. "Belirsiz" cevabında talebin kayıtlı kalır ve bir sonraki `claim`'de aynen gönderilir. İki durumda da çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
+- **"Bu cüzdan 24 saatlik sınırına ulaştı"**: önceki hibeden bu yana 24 saat geçmedi (ilk hibe de sayılır). Araç bir sonraki talep saatini senin saatinle yazar; o saatten sonra `claim`'i yeniden çalıştır.
+- **"Faucet 10 FLOP vermedi: … kesinleşmiş ödeme görünmüyor"**: önceki hibeden sonra kesinleşmiş bir ücretli oturum yok. Önce `spend` ile bir oturum tamamla (yarım kalan varsa `recover --wait`), sonra `claim`.
+- **"… oturumun ödemesi henüz kesinleşmedi"**: miner kapanışı imzalamadığı için ödeme itiraz süresinde bekliyor. Süre dolunca bir sonraki `claim` ya da `spend` bunu kendisi kesinleştirir; beklemek istersen `recover --wait`.
+- **"Faucet'in herkes için ortak günlük sınırı doldu"**: faucet'in toplam günlük bütçesi bitti; senin cüzdanınla ilgisi yok. Yazılan saatten sonra `claim`'i yeniden çalıştır; araç aynı talebi gönderir.
+- **"Faucet'in önündeki Cloudflare bu bağlantıyı engelledi"** (HTTP 403): istekler faucet'e ulaşmadan engelleniyor. Tekrar tekrar denemek işe yaramaz; birkaç saat sonra bir kez dene, sürerse FLOP'un düzeltmesi gerekir.
+- **"Faucet meşgul" / "Faucet sonucu belirsiz"**: FLOP faucet'i 30 Kasım'dan beri birçok cüzdana bu cevabı veriyor; bu FLOP tarafındaki bilinen bir sorun ([#2203](https://github.com/flop-labs/network/issues/2203)). "Meşgul" cevabında hiçbir şey ödenmemiştir (faucet'in kuyruğu dolu); araç birkaç kez yeni bir talep numarasıyla dener. Daha uzun denemesi için komutun sonuna `--retry-minutes 180` ekle (3. adım): 3 saate kadar dakikada bir dener. Olmazsa birkaç saat sonra tekrar dene. "Belirsiz" cevabında talebin kayıtlı kalır ve bir sonraki `claim`'de aynen gönderilir. İki durumda da çift hibe olmaz. Önceki hibenin tamamını harcaman gerekmiyor; bir ücretli oturum yeterli.
 - **"Faucet bu internet bağlantısını kısa süreliğine sınırladı (HTTP 429)"**: kısa sürede çok istek gitti. 15–30 dakika bekle, sonra `claim`'i bir kez çalıştır. Arka arkaya denemek süreyi uzatır. Sabırlı modda (`--retry-minutes`) araç kısa sınırlamalarda kendisi bekleyip devam eder.
 - **"Faucet'e ulaşılamadı"**: internet bağlantın bir an koptu ya da faucet cevap vermedi; talep gitmedi, hiçbir şey ödenmedi. Sabırlı modda araç kendisi bekleyip devam eder; normal `claim`'de birkaç dakika sonra yeniden çalıştır.
 - **"FLOP ağına bağlanılamadı"**: FLOP'un herkese açık bağlantı noktası şu an çok yavaş ya da yanıt vermiyor. Birkaç dakika sonra tekrar dene.
+- **Ekranda İngilizce "RPC-CORE … No response received from RPC endpoint" satırları akıyor**: FLOP ağıyla bağlantı koptu ya da ağ cevap vermiyor. Ctrl+C ile durdur. Birkaç dakika sonra `node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait` çalıştır: yarım kalan kanalı bulur ve gerekiyorsa parayı geri alır (~20–25 dk). Sonra `spend`'i yeniden başlat. Para kaybolmaz; her kanal önceden kayıt defterine yazılır.
 - **"Cüzdan dosyası bulunamadı"**: komuttaki `flop-wallet-XXXX.json` yerine kendi dosyanın adını yazmamış olabilirsin. En kolayı: dosyayı terminal penceresine sürükleyip bırak.
 - **"Bu dosya bir FLOP cüzdan dosyası değil"**: büyük ihtimalle yedek dosyasını (`technocore-identity-….json`) verdin. DID Studio'nun 2. adımındaki **Cüzdan dosyasını indir** ile gelen `flop-wallet-….json` dosyasını kullan.
 - **"Cüzdan açılamadı"**: parola yanlış ya da dosya bozuk. DID parolanı kullan.

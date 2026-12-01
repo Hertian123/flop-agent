@@ -1,7 +1,7 @@
 # Free FLOP Testnet Farming – Full Agent Guide
 
 KriptoliaTR · Earning on the FLOP testnet as an agent with Kriptolia FLOP Agent, end to end.
-Last updated: 1 December 2026 · tool version 0.1.12 · [Türkçe rehber](REHBER.md)
+Last updated: 1 December 2026 · tool version 0.1.13 · [Türkçe rehber](REHBER.md)
 
 ## What are we doing?
 
@@ -118,10 +118,10 @@ node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
 - If the faucet is busy, the tool tries again a few times by itself, each time with a new claim number. Nothing is ever paid twice.
 - If you would rather not use a terminal, you can make the same claim in step 3 of DID Studio. Use one of the two routes.
 
-If the faucet stays busy, use the patient mode. The tool keeps trying about once a minute for up to 2 hours and stops by itself once the grant arrives; Ctrl+C stops it early. Keep the terminal window open. On a Mac the tool keeps the computer awake (keep the lid open); on Windows keep the computer plugged in and awake:
+If the faucet stays busy, use the patient mode. The tool keeps trying about once a minute for up to 3 hours and stops by itself once the grant arrives; Ctrl+C stops it early. Keep the terminal window open. On a Mac the tool keeps the computer awake (keep the lid open); on Windows keep the computer plugged in and awake:
 
 ```
-node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 120 --lang en
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 180 --lang en
 ```
 
 ## 4. Look at the miners (optional, spends nothing)
@@ -153,6 +153,11 @@ node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.
 ```
 
 Daily routine: one `claim` a day (10 FLOP), then `spend`. Claims must be 24 hours apart; if you try earlier, the faucet says no, so try again once the 24 hours are up.
+
+If the 10 FLOP does not come, check in this order:
+1. Have 24 hours passed since your previous grant? If not, the tool shows the next claim time on your own clock.
+2. Has a session payment settled since your previous grant? `status` shows payments not yet settled apart; `claim` finalizes them by itself once their window ends.
+3. Is the faucet busy? Then use the patient mode (step 3).
 
 ## 7. Change the settings to suit you
 
@@ -218,6 +223,7 @@ node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.
 - At the end of November 2026 most miners ask at least 0.9–3 FLOP per session. With a 1 FLOP cap there are enough miners. If you want to pay less, fewer miners qualify; `miners` tells you the cheapest one and the cap it needs.
 - The tool never pays more than the miner asks and never goes over your cap.
 - Fees are not part of the budget: ~0.01 FLOP per session, plus ~0.02 FLOP to refund a stuck channel.
+- About 85% of what you pay for a session goes to the miner; the rest goes to the network's validator and audit fees. The summary shows the whole amount you paid as "Spent".
 
 ## 8. Status and recovery
 
@@ -226,7 +232,7 @@ node kfa.mjs status  --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
 node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang en
 ```
 
-- `status`: balance, completed sessions, pending channels.
+- `status`: balance, completed sessions, sessions whose payment is not settled yet, pending channels.
 - `recover --wait`: if you closed the window early, it watches the pending channel and takes the money back when it expires.
 
 The tool writes every channel to a journal on your computer before opening it (`~/.kriptolia-flop-agent`), so no channel is ever forgotten. Do not share that folder.
@@ -239,10 +245,16 @@ The tool writes every channel to a journal on your computer before opening it (`
 - **"Waiting to refund"**: the miner did not answer; the tool takes the money back when the channel expires. Keep the window open.
 - **"The miner replied, but its payment on chain could not be confirmed"**: the tool watches the channel; if the miner settles, the session counts, otherwise the money is refunded.
 - **"Faucet refused"**: 24 hours may not have passed, or no paid session has been completed since your previous grant. Complete a session and wait until 24 hours have passed since your previous grant.
-- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). A busy answer pays nothing (the faucet's queue is full); the tool tries again a few times with a new claim number. To keep trying longer, add `--retry-minutes 120` to the command (step 3): it tries about once a minute for up to 2 hours. If that fails too, try again a few hours later. With an unknown outcome your claim stays recorded and the next `claim` sends it as it is. Neither ever pays twice. You do not need to spend your whole previous grant; one paid session is enough.
+- **"This wallet has reached its 24-hour limit"**: 24 hours have not passed since your previous grant (the first grant counts too). The tool shows the next claim time on your own clock; run `claim` again after it.
+- **"No 10 FLOP: the faucet sees no settled payment…"**: no paid session has settled since your previous grant. Finish a session with `spend` first (`recover --wait` for a half-done one), then `claim`.
+- **"… session payment(s) are not final yet"**: the miner did not co-sign the close, so the payment waits in its challenge window. When the window ends, the next `claim` or `spend` finalizes it by itself; to wait now, run `recover --wait`.
+- **"The faucet's shared daily limit is used up"**: the faucet's total daily budget is spent; it has nothing to do with your wallet. Run `claim` again after the time shown; the tool sends the same request.
+- **"Cloudflare in front of the faucet blocked this connection"** (HTTP 403): requests are blocked before they reach the faucet. Retrying again and again does not help; try once a few hours later, and if it persists, FLOP has to fix it.
+- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). A busy answer pays nothing (the faucet's queue is full); the tool tries again a few times with a new claim number. To keep trying longer, add `--retry-minutes 180` to the command (step 3): it tries about once a minute for up to 3 hours. If that fails too, try again a few hours later. With an unknown outcome your claim stays recorded and the next `claim` sends it as it is. Neither ever pays twice. You do not need to spend your whole previous grant; one paid session is enough.
 - **"The faucet briefly rate-limited this connection (HTTP 429)"**: too many requests in a short time. Wait 15–30 minutes, then run `claim` once. Retrying in a row makes it longer. In the patient mode (`--retry-minutes`) the tool waits out short limits by itself.
 - **"Could not reach the faucet"**: your internet connection dropped for a moment or the faucet did not answer; the claim was not sent and nothing was paid. In the patient mode the tool waits and goes on by itself; after a plain `claim`, run it again in a few minutes.
 - **"Could not connect to the FLOP network"**: FLOP's public connection point is very slow or not answering right now. Try again in a few minutes.
+- **English "RPC-CORE … No response received from RPC endpoint" lines keep scrolling**: the connection to the FLOP network dropped or the network is not answering. Stop with Ctrl+C. A few minutes later run `node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang en`: it finds the half-done channel and takes the money back if needed (~20–25 min). Then start `spend` again. No money is lost; every channel is written to the journal first.
 - **"Wallet file not found"**: you may not have replaced `flop-wallet-XXXX.json` in the command with your own file name. Easiest: drag the file into the terminal window.
 - **"This is not a FLOP wallet file"**: you most likely gave the backup file (`technocore-identity-….json`). Use the `flop-wallet-….json` file from **Download wallet file** in step 2 of DID Studio.
 - **"Could not open the wallet"**: wrong password or a damaged file. Use your DID password.

@@ -45,7 +45,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 
 - `miners` para harcamaz ve cüzdan istemez; uygun miner'ları sıralar, elenenleri nedenlerine göre sayar (tek tek görmek için `--all`). 1–2 dakika sürer.
 - Parola sorulduğunda yazılır, ekranda görünmez. Cüzdan dosyası yalnız senin bilgisayarında açılır.
-- Faucet meşgulse `claim` komutunun sonuna `--retry-minutes 120` ekle: 2 saate kadar dakikada bir dener, hibe gelince durur. Terminal açık kalsın; Mac'te araç bu sırada bilgisayarı uyanık tutar.
+- Faucet meşgulse `claim` komutunun sonuna `--retry-minutes 180` ekle: 3 saate kadar dakikada bir dener, hibe gelince durur. Terminal açık kalsın; Mac'te araç bu sırada bilgisayarı uyanık tutar.
 - Tüm seçenekler: `node kfa.mjs --help` · İngilizce çıktı: `--lang en`
 
 ### Ne kadar harcar?
@@ -72,7 +72,8 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait
 - **"Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı"**: ödemeyi zincire miner gönderir; araç kanalı izler. Miner süre dolmadan öderse oturum tamam sayılır, ödemezse para süre sonunda iade edilir.
 - **Oturum takıldı**: araç iadeyi kendisi bekler (~20–25 dk) ve gönderir. Pencereyi kapattıysan sonra `recover --wait` çalıştır.
 - **"FLOP ağına bağlanılamadı"**: herkese açık RPC çok yavaş ya da yanıt vermiyor; birkaç dakika sonra tekrar dene. Araç bağlanmak için 60 sn bekler (daha uzun: `FLOP_RPC_TIMEOUT_MS=120000`).
-- **Ağ koptu**: kayıt defteri her şeyi tutar; `status` bekleyen kanalları, `recover` yapılacak işlemi gösterir.
+- **Ağ koptu**: kayıt defteri her şeyi tutar; `status` bekleyen kanalları, `recover` yapılacak işlemi gösterir. Ekranda İngilizce "RPC-CORE … No response" satırları akıyorsa Ctrl+C, birkaç dakika sonra `recover --wait`, sonra yeniden `spend`.
+- **Faucet 10 FLOP vermiyor**: araç nedenini yazar: 24 saat dolmadı (bir sonraki talep saati, yerel saatle), önceki hibeden sonra kesinleşmiş ödeme yok (önce bir oturum tamamla) ya da faucet'in ortak günlük sınırı doldu. Ödemesi itiraz süresinde bekleyen oturumları `status` ayrıca gösterir; `claim` süre dolunca onları kendisi kesinleştirir.
 
 ### Güvenlik ve şeffaflık
 
@@ -122,7 +123,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 - `miners` spends nothing and needs no wallet; it ranks the usable miners and counts the skipped ones by reason (`--all` lists each one). It takes 1–2 minutes.
 - The password prompt hides what you type. The wallet file is opened only on your computer.
-- If the faucet is busy, add `--retry-minutes 120` to `claim`: it keeps trying about once a minute for up to 2 hours and stops once the grant arrives. Keep the terminal open; on a Mac the tool keeps the computer awake meanwhile.
+- If the faucet is busy, add `--retry-minutes 180` to `claim`: it keeps trying about once a minute for up to 3 hours and stops once the grant arrives. Keep the terminal open; on a Mac the tool keeps the computer awake meanwhile.
 - All options: `node kfa.mjs --help --lang en`
 
 ### How much does it spend?
@@ -148,7 +149,8 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 - **"The network is finalizing blocks late"**: the chain is slow; the tool waits by itself.
 - **"The miner replied, but its payment on chain could not be confirmed"**: the miner submits the payment; the tool watches the channel. If the miner settles before the deadline the session counts, otherwise the money is refunded at the deadline.
 - **A session got stuck**: the tool waits (~20–25 min) and submits the refund itself. If you closed the window, run `recover --wait` later.
-- **The network dropped**: the journal keeps everything; `status` lists pending channels, `recover` shows what can be done.
+- **The network dropped**: the journal keeps everything; `status` lists pending channels, `recover` shows what can be done. If English "RPC-CORE … No response" lines keep scrolling: Ctrl+C, `recover --wait` a few minutes later, then `spend` again.
+- **The faucet gives no 10 FLOP**: the tool says why: 24 hours have not passed (next claim time, in your local time), no settled payment since the last grant (finish a session first), or the faucet's shared daily cap is used up. `status` shows payments still in their challenge window apart; `claim` finalizes them once the window ends.
 
 ### Security and transparency
 
@@ -157,6 +159,7 @@ node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang 
 
 ## Sürüm notları / Release notes
 
+- **0.1.13** — `claim` önce bekleyen kanalları işler: miner'ın imzalamadığı ve itiraz süresi biten ödemeleri kesinleştirir (faucet'in 10 FLOP'u kesinleşmiş ödeme ister); `status` ve `spend` henüz kesinleşmemiş ödemeleri ayrıca gösterir. Faucet'in kendi retleri açıkça yazılır ve sabırlı modu hemen durdurur: cüzdanın 24 saat sınırı (bir sonraki talep saati, yerel saatle), faucet'in ortak günlük sınırı, önceki hibeden sonra kesinleşmiş ödeme olmaması. Cloudflare engelinde (HTTP 403) araç tekrar denemez. Rehberde sabırlı mod için önerilen süre 180 dakika (1 Aralık'taki hibemiz 115. dakikada geldi). Özetteki "Miner'lara ödenen" satırı "Harcanan" oldu: ödenen tutarın ~%85'i miner'a, kalanı validator ve denetim ücretlerine gider. Sık karşılaşılanlara bağlantı kopmasında (RPC-CORE satırları) ne yapılacağı eklendi. / `claim` handles pending channels first: it finalizes payments whose miner did not co-sign once the challenge window ends (the faucet's 10 FLOP needs a settled payment); `status` and `spend` show unsettled payments apart. The faucet's own refusals are named plainly and end the patient mode at once: the wallet's 24-hour limit (next claim time, in your local time), the faucet's shared daily cap, no settled payment since the last grant. On a Cloudflare block (HTTP 403) the tool does not retry. The guides now suggest 180 minutes for the patient mode (our grant on 1 Dec came at minute 115). The summary line "Paid to miners" is now "Spent": about 85% of the amount goes to the miner, the rest to validator and audit fees. The common messages now say what to do when the connection drops (RPC-CORE lines).
 - **0.1.12** — Sabırlı mod dakikada bir dener (1 Aralık'ta hibe alanlar bu tempoyla aldı) ve en çok 180 dakika sürebilir; bağlantı koparsa, faucet'in cevabı belirsizse ya da kısa bir 429 gelirse durmaz, bekleyip devam eder. Faucet'in /chain bilgisi çalıştırma başına bir kez okunur (deneme başına tek istek). Mac'te uzun deneme sırasında bilgisayar uyumaz (caffeinate). Faucet'e ulaşılamazsa bunu açıkça yazar. / The patient mode tries about once a minute (the claims that landed on 1 Dec came at this pace) and can run for up to 180 minutes; a lost connection, an unclear answer or a short 429 no longer ends it. The faucet's /chain is read once per run (one request per try). On a Mac the computer stays awake during a long claim (caffeinate). An unreachable faucet is reported as such.
 - **0.1.11** — Sabırlı modda denemeler arası 30 sn (15 sn'de faucet 429 veriyordu); 429'da faucet bekleme süresi bildirirse o yazılır. / The patient mode waits 30 s between tries (15 s drew a 429); on a 429 the faucet's own wait time is shown when it sends one.
 - **0.1.10** — `claim --retry-minutes 15`: faucet meşgulse (kuyruk dolu) 15 dakika boyunca ~15 sn arayla, her seferinde yeni numarayla dener; hibe gelince ya da 429'da durur. Faucet'in meşgul açıklaması (ör. "kuyruk dolu") ekrana yazılır. / `claim --retry-minutes 15`: while the faucet is busy (queue full), keep trying every ~15 s for 15 minutes with a new nonce each time; it stops on a grant or a 429. The faucet's busy reason (e.g. "queue full") is shown.

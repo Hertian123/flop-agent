@@ -334,7 +334,7 @@ test("spend: pays the best miner until the budget is used, journals without secr
   assert.match(out, /\[1\] Tamam ✓ ödeme kesinleşti \(miner'a 0\.0425 FLOP\)/);
   assert.match(out, /Yanıt: Blokzincir, kayıtları bloklar halinde tutan ortak bir defterdir\./);
   assert.match(out, /Bütçe doldu: 0\.1000 \/ 0\.1000 FLOP\./);
-  assert.match(out, /Özet: 2 oturum tamam, 0 olmadı\. Miner'lara ödenen: 0\.1000 FLOP\./);
+  assert.match(out, /Özet: 2 oturum tamam, 0 olmadı\. Harcanan: 0\.1000 FLOP\./);
   const j = journalOf();
   assert.deepEqual(j.channels.map((c) => c.status), ["settled", "settled"]);
   assert.ok(j.channels.every((c) => c.intent === undefined && c.minerPaid === "42500000000000000"));
@@ -355,7 +355,7 @@ test("spend: a stuck channel is refunded by the tool, then the next miner is pai
   assert.match(out, /SDK kurtarma: UNCLASSIFIED \(unknown\)/);
   assert.match(out, /İade için bekleniyor: blok \d+ \/ \d+/);
   assert.match(out, /İade edildi: 0\.0500 FLOP \(işlem 0xrefund\)/);
-  assert.match(out, /Özet: 1 oturum tamam, 1 olmadı\. Miner'lara ödenen: 0\.1020 FLOP\./);
+  assert.match(out, /Özet: 1 oturum tamam, 1 olmadı\. Harcanan: 0\.1020 FLOP\./);
   const j = journalOf();
   assert.deepEqual(j.channels.map((c) => c.status), ["refunded", "settled"]);
   assert.equal(j.channels[0].refundTx, "0xrefund");
@@ -580,7 +580,7 @@ test("spend: a payment the SDK could not confirm is watched, and counted when th
   assert.match(out, /Miner yanıt verdi ama ödemeyi zincire yazdığı doğrulanamadı/);
   assert.match(out, /Miner ödemeyi zincire yazdı ✓ \(miner'a 0\.0425 FLOP\)/);
   assert.doesNotMatch(out, /Kanal kapalı; kilitli para kalmadı/);
-  assert.match(out, /Özet: 1 oturum tamam, 0 olmadı\. Miner'lara ödenen: 0\.0500 FLOP\./);
+  assert.match(out, /Özet: 1 oturum tamam, 0 olmadı\. Harcanan: 0\.0500 FLOP\./);
   assert.equal(w.calls.some((c) => c[0] === "timeout"), false);
   const entry = journalOf().channels[0];
   assert.equal(entry.status, "settled");
@@ -613,7 +613,7 @@ test("claim: a faucet busy to the end pays nothing and keeps no nonce", async ()
   const busy = { success: false, outcome: "unknown", status: 503, error: "Faucet request failed: HTTP 503 - Faucet busy; retry with the same nonce", retryAfterSeconds: 1 };
   const w = world({ faucet: [busy, busy, busy, busy] });
   const { out } = await run(w, ["claim", "--keystore", keystore]);
-  assert.match(out, /Faucet şu an meşgul \(Faucet busy; retry with the same nonce\); hiçbir şey ödenmedi\. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 120 ekle/);
+  assert.match(out, /Faucet şu an meşgul \(Faucet busy; retry with the same nonce\); hiçbir şey ödenmedi\. Birkaç saat sonra claim'i yeniden çalıştır ya da daha uzun denemesi için komutun sonuna --retry-minutes 180 ekle/);
   const nonces = w.calls.filter((c) => c[0] === "claim").map((c) => c[1]);
   assert.equal(nonces.length, 4);
   assert.equal(new Set(nonces).size, 4);
@@ -766,4 +766,57 @@ test("claim --retry-minutes runs at most 180 minutes and keeps the Mac awake; a 
   const plain = await run(w, ["claim", "--keystore", keystore]);
   assert.doesNotMatch(plain.out, /uykuya/);
   assert.equal(awake, 1, "a plain claim leaves sleep alone");
+});
+
+test("claim finalizes a settling payment first; status and claim name one still in its window", async () => {
+  const w = world();
+  const ready = u8aToHex(randomBytes(32));
+  const later = u8aToHex(randomBytes(32));
+  w.chain.channels.set(ready, { state: "Settling", openedAt: 460900n, maxDuration: 1035n, escrow: parseFlop("0.9"), challengeEnd: w.chain.block - 1n });
+  w.chain.channels.set(later, { state: "Settling", openedAt: 460900n, maxDuration: 1035n, escrow: parseFlop("0.9"), challengeEnd: w.chain.block + 5000n });
+  const entry = (id, channelId) => ({ id, channelId, miner: GOOD.address, endpoint: GOOD.endpoint, model: "qwen/qwen3-8b", escrow: "900000000000000000", status: "settling", createdAt: "2026-12-01T10:00:00.000Z" });
+  writeFileSync(join(home, `journal-${agent.address}.json`), JSON.stringify({ version: 1, address: agent.address, faucet: null, channels: [entry("a", ready), entry("b", later)] }));
+  const status = await run(w, ["status", "--keystore", keystore]);
+  assert.match(status.out, /Kayıt: 0 tamamlanmış oturum/, "a settling payment is not counted as done");
+  assert.match(status.out, /Dikkat: 2 oturumun ödemesi henüz kesinleşmedi/);
+  const claim = await run(w, ["claim", "--keystore", keystore]);
+  assert.match(claim.out, /Ödeme kesinleştirildi: miner'a/);
+  assert.match(claim.out, /Dikkat: 1 oturumun ödemesi henüz kesinleşmedi/);
+  assert.match(claim.out, /Faucet kabul etti: 10 FLOP/);
+  assert.deepEqual(w.calls.filter((c) => c[0] === "finalize" || c[0] === "claim").map((c) => c[0]), ["finalize", "claim"], "finalized before the claim");
+  assert.deepEqual(journalOf().channels.map((c) => c.status), ["settled", "settling"]);
+});
+
+test("claim: the faucet's own refusals stop at once and say why, even when they come as a 429", async () => {
+  const at = "2026-12-02T09:30:00.000Z";
+  const local = (iso, locale) => new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+  const walletCap = { success: false, outcome: "refused", status: 429, reason: "agent_daily_cap", error: "Faucet request failed: HTTP 429 - This wallet already claimed in the last 24 hours", retryAfterSeconds: 43200, nextEligibleAt: at };
+  const w = world({ faucet: [walletCap, walletCap] });
+  const one = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "120"]);
+  assert.ok(one.out.includes(`Bu cüzdan 24 saatlik sınırına ulaştı (ilk hibe de sayılır). Bir sonraki talep: ${local(at, "tr-TR")}`), one.out);
+  assert.doesNotMatch(one.out, /çok sık istek/);
+  assert.equal(w.calls.filter((c) => c[0] === "claim").length, 1, "no retry into the wallet's own cap");
+  assert.equal(journalOf().faucet, null);
+
+  const shared = { success: false, outcome: "refused", status: 429, reason: "daily_cap", error: "Faucet request failed: HTTP 429 - Daily cap reached", retryAfterSeconds: 3600, nextFreeAt: at };
+  const w2 = world({ faucet: [shared] });
+  const two = await run(w2, ["claim", "--keystore", keystore]);
+  assert.ok(two.out.includes(`Faucet'in herkes için ortak günlük sınırı doldu; hiçbir şey ödenmedi. ${local(at, "tr-TR")} sonrasında`), two.out);
+  assert.notEqual(journalOf().faucet, null, "after the shared cap the same request goes again");
+
+  const noSpend = { success: false, outcome: "refused", status: 403, reason: "agent_spend_missing", action: "fix_request", error: "Faucet request failed: HTTP 403 - The previous grant has no settled spend" };
+  const w3 = world({ faucet: [noSpend] });
+  const three = await run(w3, ["claim", "--keystore", keystore, "--lang", "en"]);
+  assert.match(three.out, /No 10 FLOP: the faucet sees no settled payment to a miner since your last grant/);
+  assert.doesNotMatch(three.out, /Cloudflare/);
+  assert.equal(journalOf().faucet, null);
+});
+
+test("claim --retry-minutes stops at once when Cloudflare blocks the connection (403)", async () => {
+  const blocked = { success: false, outcome: "refused", error: "Error: Faucet chain query failed: HTTP 403" };
+  const w = world({ faucet: [blocked, blocked, blocked] });
+  const { out } = await run(w, ["claim", "--keystore", keystore, "--retry-minutes", "120"]);
+  assert.match(out, /Faucet'in önündeki Cloudflare bu bağlantıyı engelledi \(Error: Faucet chain query failed: HTTP 403\); talep faucet'e ulaşmadı/);
+  assert.equal(w.calls.filter((c) => c[0] === "claim").length, 1, "no retry into a block");
+  assert.doesNotMatch(out, /ulaşılamadı \(/);
 });
